@@ -758,7 +758,7 @@ function page(title, body, home, mainClass) {
 const app = $('app');
 const staffHome = home && S.staff;
 const headHtml = staffHome
-? `<div class="hero"><div class="hero-row"><div class="hero-logo"><img src="icons/icon-192.png" alt=""></div><div class="hero-txt"><div class="hero-title">Somtum Bali</div><div class="hero-sub">Halo, ${h(S.staff.panggilan)} · ${h(ROLE_LABEL[role()] || 'Staff')}</div></div><button class="hero-ic" onclick="logout(true)" aria-label="Keluar">${ICO.logout}</button></div><div class="pills"><button class="pill" onclick="absen('masuk')">${ICO.check} Absen</button><button class="pill" onclick="show(renderJadwal)">${ICO.cal} Jadwal</button><button class="pill" onclick="show(renderIzin)">${ICO.hand} Izin</button></div></div>`
+? `<div class="hero"><div class="hero-row"><div class="hero-logo"><img src="icons/icon-192.png" alt=""></div><div class="hero-txt"><div class="hero-title">Somtum Bali</div><div class="hero-sub">Halo, ${h(S.staff.panggilan)} · ${h(S.staff.posisi || ROLE_LABEL[role()] || 'Staff')}</div></div><button class="hero-ic" onclick="logout(true)" aria-label="Keluar">${ICO.logout}</button></div><div class="pills"><button class="pill" onclick="absen('masuk')">${ICO.check} Absen</button><button class="pill" onclick="show(renderJadwal)">${ICO.cal} Jadwal</button><button class="pill" onclick="show(renderIzin)">${ICO.hand} Izin</button></div></div>`
 : `<header class="top">${home ? '<img src="icons/icon-192.png" class="logo" alt="">' : '<button class="iconbtn" onclick="back()">‹</button>'}<div class="ttl">${h(title)}</div>${S.staff ? `<div class="chip">${h(S.staff.panggilan)}</div>` : ''}</header>`;
 const cls = [staffHome ? 'homemain' : '', mainClass || ''].filter(Boolean).join(' ');
 app.innerHTML = `${headHtml}<main${cls ? ` class="${cls}"` : ''}>${body}</main>`;
@@ -863,7 +863,7 @@ page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tom
 <div class="card" id="absenCard"><div class="muted">Memuat absensi…</div></div>
 ${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang: Opname Stok</b> (Kitchen ±10 menit, FOH ±5 menit). Tap di sini untuk mulai.</div>` : ''}
 <div class="grid">${tiles}${extra}</div>
-${mgr ? `<h3 style="margin:16px 0 8px;font-size:14px;color:var(--mut)">Menu ${role() === 'owner' ? 'owner' : role() === 'manager' ? 'manager' : 'kepala'}</h3><div class="grid">${mgr}</div>` : ''}
+${mgr ? `<h3 style="margin:16px 0 8px;font-size:14px;color:var(--mut)">Menu ${role() === 'owner' ? (S.staff.id === 'S01' ? 'owner' : 'pengelola') : role() === 'manager' ? 'manager' : 'kepala'}</h3><div class="grid">${mgr}</div>` : ''}
 <div class="sep"></div><button class="btn ghost" onclick="logout(true)">Keluar (${h(S.staff.panggilan)})</button>
 <div class="muted center">v${h(window.SOMTUM_VERSION || '')}</div>`, true);
 refreshAbsen();
