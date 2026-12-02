@@ -897,6 +897,37 @@ async function renderKPI(hari) {
   b += `<button class="btn ghost" onclick="show(renderTanyaAI)">Tanya AI soal KPI ini</button>`;
   page('KPI Outlet', b);
 }
+/* v1.7 notifikasi HP (pengingat closing 21.45) */
+function pushDidukung() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function pushIosBelumInstall() { return /iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standalone && !matchMedia('(display-mode: standalone)').matches; }
+function b64ToU8(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '==='.slice((s.length + 3) % 4); const r = atob(s), u = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) u[i] = r.charCodeAt(i); return u; }
+async function pushDaftarkan(diam) {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) { const k = await apiStock('push_key', {}); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(k.pub) }); }
+  await apiStock('push_sub', { sub: sub.toJSON(), ua: (navigator.userAgent.match(/iPhone|iPad|Android[^;)]*|Windows|Mac/) || ['HP'])[0] });
+  try { localStorage.setItem('somtum_push', S.staff.id + '|' + new Date().toDateString()); } catch (e) {}
+  if (!diam) { try { await apiStock('push_test', {}); } catch (e) {} }
+}
+async function pushAktifkan() {
+  if (pushIosBelumInstall()) { toast('iPhone: tambahkan app ke Layar Utama dulu (Bagikan → Tambah ke Layar Utama), lalu buka dari icon-nya.', 6000); return; }
+  if (!pushDidukung()) { toast('HP / browser ini belum bisa notifikasi. Pakai Chrome (Android) atau app dari Layar Utama (iPhone).', 6000); return; }
+  try {
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') { toast('Izin notifikasi ditolak. Buka pengaturan HP → Notifikasi → izinkan untuk Somtum.', 6000); return; }
+    loading(true); await pushDaftarkan(false); loading(false);
+    toast('Notifikasi aktif ✅ Cek: harusnya ada notifikasi tes masuk.', 5000); renderHome();
+  } catch (e) { loading(false); toast('Gagal aktifkan notifikasi: ' + e.message, 6000); }
+}
+function pushPerluAktif() { return !(pushDidukung() && Notification.permission === 'granted'); }
+function pushSinkron() {
+  try {
+    if (!pushDidukung() || Notification.permission !== 'granted') return;
+    const tanda = S.staff.id + '|' + new Date().toDateString();
+    if (localStorage.getItem('somtum_push') === tanda) return;
+    pushDaftarkan(true).catch(() => {});
+  } catch (e) {}
+}
 async function renderHome() {
 nav = [renderHome];
 const cfg = S.cfg;
@@ -920,7 +951,8 @@ if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderKPI)">
 const ios = /iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
 page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tombol Bagikan (kotak panah) di Safari → <b>Tambah ke Layar Utama</b>.</div>' : ''}
 <div class="card" id="absenCard"><div class="muted">Memuat absensi…</div></div>
-${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang: Opname Stok</b> (Kitchen ±10 menit, FOH ±5 menit). Tap di sini untuk mulai.</div>` : ''}
+${pushPerluAktif() ? `<div class="banner" style="cursor:pointer" onclick="pushAktifkan()">🔔 <b>Aktifkan notifikasi HP</b> — supaya dapat pengingat closing jam 21.45 (order besok, opname, barang keluar). Tap di sini.</div>` : ''}
+${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang:</b> 1) Input orderan besok 2) Opname stok (Kitchen ±10 mnt, FOH ±5 mnt) 3) Catat barang keluar. Tap untuk mulai opname.</div>` : ''}
 <div style="margin-top:14px;display:grid"><div class="tile" onclick="show(renderTanyaAI)" style="grid-column:1/-1;flex-direction:row;align-items:center;min-height:64px;background:var(--red-d);border-color:var(--red-d)"><div class="ic" style="background:var(--acc)!important;color:#2E1E14!important"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><div style="flex:1"><div class="lb" style="color:#F6EFE6">Tanya AI</div><div class="sb" style="color:#D9C2A7">Tanya soal Somtum, stok, kas &amp; hutang</div></div></div></div>
 <div class="sec-h">Kasir &amp; laporan</div><div class="grid" id="gridKasir">${tiles}</div>
 <div class="sec-h">Stok</div><div class="grid" id="gridStok">${extraStok}${tilesStokForm}</div>
@@ -929,7 +961,7 @@ ${mgr ? `<h3 class="sec-h">Menu ${role() === 'owner' ? (S.staff.id === 'S01' ? '
 <div class="sep"></div><button class="btn ghost" onclick="logout(true)">Keluar (${h(S.staff.panggilan)})</button>
 <div class="muted center">v${h(window.SOMTUM_VERSION || '')}</div>`, true);
 refreshAbsen();
-setTimeout(() => { getMaster().catch(() => {}); }, 800);
+setTimeout(() => { getMaster().catch(() => {}); pushSinkron(); }, 800);
 }
 async function refreshAbsen() {
 const el = $('absenCard'); if (!el) return;
