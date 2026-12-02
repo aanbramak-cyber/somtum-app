@@ -391,21 +391,80 @@ async function renderOpname() {
 }
 function opListHtml() {
   const q = OP.q.trim().toLowerCase();
-  const arr = q ? OP.master.filter(m => m.barang.toLowerCase().indexOf(q) >= 0) : OP.master;
+  const bg = OP.bag || '';
+  const arr = OP.master.filter(m => (!q || m.barang.toLowerCase().indexOf(q) >= 0) && (!bg || (bg === 'FOH' ? m.bagian === 'FOH' : m.bagian !== 'FOH')));
   const list = arr.slice(0, 40);
   return list.map(m => { const i = OP.master.indexOf(m); const inCart = OP.cart.some(c => c._i === i);
     return `<div class="cb" onclick="opPick(${i})"><div class="grow"><b>${h(m.barang)}</b> <span class="muted">${h(m.satuan)}</span><div class="muted" style="font-size:12px">${m.bagian === 'FOH' ? 'FOH' : 'Kitchen'}</div></div><div class="btn sm ${inCart ? 'ok' : ''}" style="pointer-events:none">${inCart ? '✓' : '+'}</div></div>`;
   }).join('') + (arr.length > 40 ? `<div class="muted center mt">…${arr.length - 40} item lagi, ketik lebih spesifik</div>` : (arr.length ? '' : '<div class="muted center">Tidak ada yang cocok</div>'));
 }
+function opGuideHtml() {
+  const k = OP.guide || 'KITCHEN';
+  const tab = (v, l) => `<button class="btn sm ${k === v ? '' : 'ghost'}" style="margin:0" onclick="OP.guide='${v}';drawOpname()">${l}</button>`;
+  const kitchen = `<ol style="margin:8px 0 0 18px;padding:0;line-height:1.55">
+<li><b>Kapan:</b> tiap malam setelah closing, sebelum pulang. ±10 menit.</li>
+<li>Tap <b>Kitchen</b> di bawah → tap <b>"Masukkan semua barang Kitchen"</b>.</li>
+<li>Cek per rak: <b>kulkas & freezer</b> (protein, seafood) → <b>sayur</b> → <b>bumbu & saus</b> → <b>dry goods</b> (beras, gula, minyak).</li>
+<li><b>Timbang</b> barang yang satuannya <b>gr</b>. Tulis dalam gram: 2 kg → <b>2000</b>, setengah kilo → <b>500</b>.</li>
+<li>Satuan <b>pcs / btl / pack</b>: hitung bijinya. Botol tinggal setengah → tulis <b>0.5</b>.</li>
+<li>Barang <b>habis</b> → tulis <b>0</b>. Barang yang tidak dicek → <b>biarkan kosong</b>.</li>
+<li>Ada yang <b>busuk / dibuang</b>? Jangan dihitung sebagai sisa, tulis di Catatan (mis. "buang tomat 300 gr").</li>
+<li>Tap <b>Simpan opname</b>. Selesai!</li></ol>`;
+  const foh = `<ol style="margin:8px 0 0 18px;padding:0;line-height:1.55">
+<li><b>Kapan:</b> tiap malam setelah closing kasir. ±5 menit.</li>
+<li>Tap <b>FOH</b> di bawah → tap <b>"Masukkan semua barang FOH"</b>.</li>
+<li>Cek: <b>kulkas minuman</b> (cola, sprite, air mineral) → <b>bahan bar</b> (sirup, teh, susu) → <b>take away</b> (box, cup, plastik, sedotan) → <b>gudang</b>.</li>
+<li>Hitung <b>per biji / botol / pack</b> sesuai satuan yang tertulis. Sisa setengah pack → <b>0.5</b>.</li>
+<li>Bahan bar satuan <b>gr / ml</b>: tulis dalam gram / ml (1 liter → <b>1000</b>).</li>
+<li>Barang <b>habis</b> → tulis <b>0</b>. Tidak dicek → <b>biarkan kosong</b>.</li>
+<li>Tap <b>Simpan opname</b>. Selesai!</li></ol>`;
+  return `<details class="card" ${OP.guideOpen === false ? '' : 'open'} ontoggle="OP.guideOpen=this.open" style="padding-bottom:10px">
+<summary style="font-weight:700;cursor:pointer">📋 Panduan Opname (baca dulu)</summary>
+<div class="muted" style="margin:8px 0">Opname = hitung <b>sisa barang yang masih ada</b>. Dari sini kita tahu berapa yang terpakai & terbuang, jadi belanja tidak kebanyakan dan bahan tidak busuk.</div>
+<div class="row" style="gap:6px">${tab('KITCHEN', '🍳 Kitchen')}${tab('FOH', '🥤 FOH')}</div>
+${k === 'FOH' ? foh : kitchen}
+<div class="banner" style="margin-top:10px">💡 Hitungan tersimpan otomatis di HP. Kalau terpotong, buka lagi menu ini — lanjut dari yang terakhir.</div>
+</details>`;
+}
+function opBagChips() {
+  const b = OP.bag || '';
+  const chip = (v, l) => `<button class="btn sm ${b === v ? '' : 'ghost'}" style="margin:0" onclick="OP.bag='${v}';const e=$('opList');if(e)e.innerHTML=opListHtml();drawOpname()">${l}</button>`;
+  const n = OP.master.filter(m => !b || (b === 'FOH' ? m.bagian === 'FOH' : m.bagian !== 'FOH')).length;
+  return `<div class="row" style="gap:6px;margin-bottom:8px">${chip('', 'Semua')}${chip('KITCHEN', 'Kitchen')}${chip('FOH', 'FOH')}</div>`
+    + (b ? `<button class="btn ok" style="margin:0 0 8px" onclick="opAddAll()">➕ Masukkan semua barang ${b === 'FOH' ? 'FOH' : 'Kitchen'} (${n})</button>` : '');
+}
+function opAddAll() {
+  const b = OP.bag; let added = 0;
+  OP.master.forEach((m, i) => {
+    if (b === 'FOH' ? m.bagian !== 'FOH' : m.bagian === 'FOH') return;
+    if (OP.cart.some(c => c._i === i)) return;
+    OP.cart.push({ _i: i, bagian: m.bagian, barang: m.barang, satuan: m.satuan, sisa: '' }); added++;
+  });
+  OP._sendId = null; opSaveDraft(); toast(added + ' barang masuk daftar. Isi sisanya satu per satu.'); drawOpname();
+}
+function opSaveDraft() { try { localStorage.setItem('somtum_opname_draft', JSON.stringify({ cart: OP.cart, catatan: OP.catatan || '', t: Date.now() })); } catch (e) {} }
+function opLoadDraft() {
+  if (OP.cart.length) return;
+  try { const d = JSON.parse(localStorage.getItem('somtum_opname_draft') || 'null'); if (d && d.cart && d.cart.length && Date.now() - d.t < 36 * 3600e3) { OP.cart = d.cart; OP.catatan = d.catatan || ''; } } catch (e) {}
+}
+function opUnitHint(sat) {
+  sat = String(sat || '').toLowerCase();
+  if (/^(gr|g|gram)$/.test(sat)) return 'dalam gram · 1 kg = 1000';
+  if (sat === 'ml') return 'dalam ml · 1 liter = 1000';
+  return sat ? 'hitung per ' + sat : '';
+}
 function drawOpname() {
-  let body = `<div class="banner">Isi jumlah barang yang MASIH ADA (sisa fisik) sekarang. Sistem otomatis hitung terpakai & status menipis/habis. Data masuk tidak berubah.</div>`;
-  body += `<div class="card"><input type="text" id="opQ" placeholder="Cari barang (${OP.master.length} item)…" value="${h(OP.q)}" autocomplete="off"><div id="opList" style="margin-top:8px">${opListHtml()}</div></div>`;
+  opLoadDraft();
+  let body = opGuideHtml();
+  const isi = OP.cart.filter(c => String(c.sisa).trim() !== '').length;
+  if (OP.cart.length) body += `<div class="card" style="padding:10px 14px"><div class="row"><b class="grow">Progress: ${isi} / ${OP.cart.length} barang terisi</b></div><div style="height:8px;background:#eee;border-radius:6px;margin-top:6px"><div style="height:8px;border-radius:6px;background:var(--ok);width:${Math.round(isi / OP.cart.length * 100)}%"></div></div></div>`;
+  body += `<div class="card">${opBagChips()}<input type="text" id="opQ" placeholder="Cari barang (${OP.master.length} item)…" value="${h(OP.q)}" autocomplete="off"><div id="opList" style="margin-top:8px">${opListHtml()}</div></div>`;
   body += `<h3 style="margin:14px 0 8px;font-size:14px;color:var(--mut)">Hitungan sisa (${OP.cart.length})</h3>`;
   if (!OP.cart.length) body += '<div class="muted mb">Belum ada. Tap item + untuk mulai menghitung.</div>';
   else {
     body += OP.cart.map((c, i) => `<div class="rowcard"><div class="rh"><span>${h(c.barang)} <span class="muted">(${c.bagian === 'FOH' ? 'FOH' : 'Kitchen'})</span></span><button class="btn sm ghost" onclick="opDel(${i})">Hapus</button></div>
-      <div class="row mt"><input type="text" inputmode="decimal" style="flex:1" value="${h(c.sisa)}" oninput="OP.cart[${i}].sisa=this.value" placeholder="Sisa fisik"><div class="muted" style="min-width:64px;text-align:right">${h(c.satuan || '')}</div></div></div>`).join('');
-    body += `<label class="f">Catatan (opsional)</label><input type="text" id="opCat" placeholder="mis. opname shift sore" value="${h(OP.catatan || '')}" oninput="OP.catatan=this.value">`;
+      <div class="row mt"><input type="text" inputmode="decimal" style="flex:1" value="${h(c.sisa)}" oninput="OP.cart[${i}].sisa=this.value;opSaveDraft()" onchange="drawOpname()" placeholder="Sisa fisik (habis = 0)"><div class="muted" style="min-width:64px;text-align:right">${h(c.satuan || '')}</div></div><div class="muted" style="font-size:12px;margin-top:4px">${h(opUnitHint(c.satuan))}</div></div>`).join('');
+    body += `<label class="f">Catatan (opsional)</label><input type="text" id="opCat" placeholder="mis. opname shift sore" value="${h(OP.catatan || '')}" oninput="OP.catatan=this.value;opSaveDraft()">`;
     body += `<button class="btn primary mt" id="opKirimBtn" onclick="opKirim()">Simpan opname ${OP.cart.length} barang</button>`;
   }
   page('Opname Stok', body);
@@ -416,10 +475,10 @@ function opPick(i) {
   const m = OP.master[i]; if (!m) return;
   if (OP.cart.some(c => c._i === i)) { toast(m.barang + ' sudah di list'); return; }
   OP.cart.push({ _i: i, bagian: m.bagian, barang: m.barang, satuan: m.satuan, sisa: '' });
-  OP._sendId = null;
+  OP._sendId = null; opSaveDraft();
   drawOpname();
 }
-function opDel(i) { OP.cart.splice(i, 1); OP._sendId = null; drawOpname(); }
+function opDel(i) { OP.cart.splice(i, 1); OP._sendId = null; opSaveDraft(); drawOpname(); }
 async function opKirim() {
   if (!OP.cart.length || OP._busy) return;
   const items = OP.cart.filter(c => String(c.sisa).trim() !== '').map(c => ({ bagian: c.bagian, barang: c.barang, satuan: c.satuan, sisa: String(c.sisa).trim() }));
@@ -433,7 +492,7 @@ async function opKirim() {
   try {
     const r = await apiInv('opname_add', { items: items, oleh: S.staff.panggilan || S.staff.nama, catatan: OP.catatan || '', idempotencyKey: OP._sendId });
     loading(false); OP._busy = false; OP._sendId = null;
-    OP.cart = []; OP.catatan = ''; OP.q = '';
+    OP.cart = []; OP.catatan = ''; OP.q = ''; try { localStorage.removeItem('somtum_opname_draft'); } catch (e) {}
     await ask('Opname Tersimpan', `<div class="center big">${(r && r.tersimpan) || items.length}</div><div class="muted center">sisa fisik dicatat.<br>Laporan menipis/habis otomatis ter-update.</div>`);
     renderHome();
   } catch (e) {
@@ -802,6 +861,7 @@ if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderLapora
 const ios = /iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
 page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tombol Bagikan (kotak panah) di Safari → <b>Tambah ke Layar Utama</b>.</div>' : ''}
 <div class="card" id="absenCard"><div class="muted">Memuat absensi…</div></div>
+${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang: Opname Stok</b> (Kitchen ±10 menit, FOH ±5 menit). Tap di sini untuk mulai.</div>` : ''}
 <div class="grid">${tiles}${extra}</div>
 ${mgr ? `<h3 style="margin:16px 0 8px;font-size:14px;color:var(--mut)">Menu ${role() === 'owner' ? 'owner' : role() === 'manager' ? 'manager' : 'kepala'}</h3><div class="grid">${mgr}</div>` : ''}
 <div class="sep"></div><button class="btn ghost" onclick="logout(true)">Keluar (${h(S.staff.panggilan)})</button>
