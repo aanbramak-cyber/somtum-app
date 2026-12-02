@@ -857,10 +857,13 @@ return '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="curr
 const FORM_LABEL = { cekStockKitchen: 'Lapor Stok Kitchen', cekStockFOH: 'Lapor Stok FOH' };
 /* v1.5 Tanya AI */
 const AI = { log: [], busy: false };
-const AI_SARAN = ['Barang apa yang menipis atau habis?', 'Apa saja yang perlu diorder besok?', 'Bahan apa yang paling banyak terpakai bulan ini?', 'Barang apa yang belum di-opname?'];
+const AI_SARAN_STAFF = ['Barang apa yang menipis atau habis?', 'Apa saja yang perlu diorder besok?', 'Barang apa yang belum di-opname?', 'Jam buka & info Somtum Bali?'];
+const AI_SARAN_MGR = ['Hutang supplier mana yang jatuh tempo minggu ini?', 'Hari apa saja kasir ada selisih kas bulan ini?', 'Laporan / komplain apa saja minggu ini?', 'Barang apa yang menipis atau habis?', 'Bagaimana penjualan 7 hari terakhir?'];
+let AI_SARAN = AI_SARAN_STAFF;
 function aiFmt(t) { return h(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
 function renderTanyaAI() {
-  let body = `<div class="card"><div class="muted">Tanya soal stok &amp; belanja. Jawaban diambil dari data app (stok 30 hari + daftar belanja).</div>
+  AI_SARAN = roleAtLeast('manager') ? AI_SARAN_MGR : AI_SARAN_STAFF;
+  let body = `<div class="card"><div class="muted">${roleAtLeast('manager') ? 'Tanya soal Somtum, stok, belanja, selisih kas, hutang jatuh tempo, laporan &amp; komplain.' : 'Tanya soal Somtum, stok &amp; belanja.'} Maks 40 pertanyaan/hari. Cek lagi jawaban penting sebelum dipakai.</div>
 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${AI_SARAN.map((s, i) => `<button class="btn sm ghost" style="width:auto;margin:0" onclick="aiTanya(${i})">${h(s)}</button>`).join('')}</div>
 <label class="f" for="aiQ">Pertanyaan</label><textarea id="aiQ" rows="3" placeholder="Tulis pertanyaan…" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;font-size:15px"></textarea>
 <button class="btn primary mt" onclick="aiKirim()" ${AI.busy ? 'disabled' : ''}>${AI.busy ? 'Sedang mencari jawaban…' : 'Tanya'}</button></div>`;
@@ -875,6 +878,24 @@ async function aiKirim() {
   try { const r = await apiStock('ai_ask', { q: q }); item.a = (r && r.jawab) || '(tidak ada jawaban)'; }
   catch (e) { item.a = 'Gagal: ' + e.message; }
   AI.busy = false; if (nav[nav.length - 1] === renderTanyaAI) renderTanyaAI();
+}
+/* v1.6 KPI outlet */
+function rp(n) { return 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID'); }
+function kpiWarna(v) { return v >= 80 ? '#3F7D4E' : v >= 60 ? '#B7791F' : '#B23A2E'; }
+async function renderKPI(hari) {
+  hari = hari || 30;
+  page('KPI Outlet', '<div class="card"><div class="muted">Menghitung KPI…</div></div>');
+  let k; try { k = await apiStock('kpi', { hari: hari }); } catch (e) { page('KPI Outlet', `<div class="card">Gagal memuat: ${h(e.message)}</div>`); return; }
+  const pil = [7, 30, 90].map(d => `<button class="btn sm ${d === hari ? 'primary' : 'ghost'}" style="width:auto;margin:0" onclick="renderKPI(${d})">${d} hari</button>`).join('');
+  let b = `<div style="display:flex;gap:6px;margin-bottom:10px">${pil}</div>
+<div class="card center"><div class="muted">Skor KPI ${hari} hari (${k.hariClosing} hari closing)</div><div style="font-size:46px;font-weight:800;color:${kpiWarna(k.skor)}">${k.skor}</div><div class="muted">dari 100 · ≥80 baik · 60–79 cukup · &lt;60 perlu perbaikan</div></div>`;
+  b += '<div class="card"><div style="font-weight:700;margin-bottom:8px">Komponen</div>' + (k.komponen || []).map(c => `<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${h(c.nama)}${c.bobot ? ` <span class="muted">(${c.bobot}%)</span>` : ''}</span><b style="color:${kpiWarna(c.skor)}">${c.skor}</b></div><div class="muted" style="font-size:13px">${h(c.nilai)}</div><div style="height:6px;background:var(--line);border-radius:4px;margin-top:4px"><div style="height:6px;width:${Math.max(0, Math.min(100, c.skor))}%;background:${kpiWarna(c.skor)};border-radius:4px"></div></div></div>`).join('') + '</div>';
+  const hu = k.hutang || { total: 0, list: [] };
+  b += `<div class="card"><div style="font-weight:700">Hutang supplier belum lunas: ${rp(hu.total)}</div>${hu.lewat ? `<div style="color:#B23A2E;font-weight:700">${hu.lewat} lewat jatuh tempo!</div>` : ''}` + (hu.list || []).map(x => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span>${h(x.supplier)}<br><span class="muted" style="font-size:12px">nota ${h(x.tgl)} · jatuh tempo ${h(x.jatuhTempo)}</span></span><b style="color:${x.lewat ? '#B23A2E' : 'inherit'}">${rp(x.sisa)}</b></div>`).join('') + '</div>';
+  const sh = k.selisihHari || [];
+  b += `<div class="card"><div style="font-weight:700">Selisih kas kasir (&gt; Rp 10rb): ${sh.length} hari</div>` + sh.map(x => `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${h(x.tgl)}</span><b style="color:${x.selisih < 0 ? '#B23A2E' : '#3F7D4E'}">${x.selisih > 0 ? '+' : ''}${rp(x.selisih)}</b></div>`).join('') + '<div class="muted" style="font-size:12px;margin-top:6px">Minus = uang kurang dari catatan. Plus = uang lebih.</div></div>';
+  b += `<button class="btn ghost" onclick="show(renderTanyaAI)">Tanya AI soal KPI ini</button>`;
+  page('KPI Outlet', b);
 }
 async function renderHome() {
 nav = [renderHome];
@@ -895,11 +916,12 @@ if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderRekap)
 if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderDaftarBelanja)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/><path d="M2 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L21 7H6"/></svg><div class="lb">Daftar belanja</div><div class="sb">Kitchen + FOH, kirim WA</div></div>`;
 if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderOrder)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/><path d="M2 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L21 7H6"/></svg><div class="lb">Order bahan / barang</div><div class="sb">Pilih dari master → belanja</div></div>`;
 if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderLaporanKeuangan)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><div class="lb">Laporan keuangan</div><div class="sb">Somtum Bali · Little Pratunam</div></div>`;
+if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderKPI)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><path d="M12 7v1M7 12h1M16 12h1"/></svg><div class="lb">KPI outlet</div><div class="sb">Skor · hutang · selisih kas</div></div>`;
 const ios = /iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
 page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tombol Bagikan (kotak panah) di Safari → <b>Tambah ke Layar Utama</b>.</div>' : ''}
 <div class="card" id="absenCard"><div class="muted">Memuat absensi…</div></div>
 ${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang: Opname Stok</b> (Kitchen ±10 menit, FOH ±5 menit). Tap di sini untuk mulai.</div>` : ''}
-<div style="margin-top:14px;display:grid"><div class="tile" onclick="show(renderTanyaAI)" style="grid-column:1/-1;flex-direction:row;align-items:center;min-height:64px;background:var(--red-d);border-color:var(--red-d)"><div class="ic" style="background:var(--acc)!important;color:#2E1E14!important"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><div style="flex:1"><div class="lb" style="color:#F6EFE6">Tanya AI</div><div class="sb" style="color:#D9C2A7">Tanya soal stok &amp; belanja</div></div></div></div>
+<div style="margin-top:14px;display:grid"><div class="tile" onclick="show(renderTanyaAI)" style="grid-column:1/-1;flex-direction:row;align-items:center;min-height:64px;background:var(--red-d);border-color:var(--red-d)"><div class="ic" style="background:var(--acc)!important;color:#2E1E14!important"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><div style="flex:1"><div class="lb" style="color:#F6EFE6">Tanya AI</div><div class="sb" style="color:#D9C2A7">Tanya soal Somtum, stok, kas &amp; hutang</div></div></div></div>
 <div class="sec-h">Kasir &amp; laporan</div><div class="grid" id="gridKasir">${tiles}</div>
 <div class="sec-h">Stok</div><div class="grid" id="gridStok">${extraStok}${tilesStokForm}</div>
 <div class="sec-h">Tim</div><div class="grid" id="gridTim">${extra}</div>
