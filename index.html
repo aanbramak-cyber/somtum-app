@@ -211,13 +211,26 @@ async function apiStock(action, payload) {
   return j.data;
 }
 const OM = { master: [], cart: [], q: '', cat: '', bagian: '' };
+/* v1.3: cache master barang di HP (stale-while-revalidate) supaya menu stok langsung terbuka */
+let _MASTER = null, _masterP = null, _masterFresh = false;
+function refreshMaster() {
+  if (_masterP) return _masterP;
+  _masterP = apiStock('order_master').then(m => { if (m && m.length) { _MASTER = m; _masterFresh = true; try { localStorage.setItem('somtum_master', JSON.stringify(m)); } catch (e) {} } return _MASTER || m; })
+    .finally(() => { _masterP = null; });
+  return _masterP;
+}
+async function getMaster() {
+  if (!_MASTER) { try { const c = JSON.parse(localStorage.getItem('somtum_master') || 'null'); if (c && c.length) _MASTER = c; } catch (e) {} }
+  if (_MASTER) { if (!_masterFresh) refreshMaster().catch(() => {}); return _MASTER; }
+  return await refreshMaster();
+}
 /* ===================== barang masuk (goods received) ===================== */
 const BM = { master: [], q: '', cart: [], catatan: '' }; // BM = Barang Masuk
 
 async function renderBarangMasuk() {
   page('Barang Masuk', '<div class="muted center mt">Memuat daftar master…</div>');
   if (!BM.master.length) {
-    try { BM.master = await apiStock('order_master'); }
+    try { BM.master = await getMaster(); }
     catch (e) { return page('Barang Masuk', `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn mt" onclick="renderBarangMasuk()">Coba lagi</button></div>`); }
   }
   drawBarangMasuk();
@@ -313,14 +326,19 @@ function invSetBagian(b) { INV.bagian = b; invLoad(); }
 function invSetMode(m) { INV.mode = m; invLoad(); }
 async function renderInventory() { INV.data = null; await invLoad(); }
 async function invLoad() {
-  page('Cek Stock', invBagianChips() + invModeChips() + '<div class="muted center mt">Memuat…</div>');
+  const ck = 'somtum_inv_' + INV.mode + '_' + INV.bagian, mode = INV.mode, bag = INV.bagian;
+  let had = false;
+  try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c) { INV.data = c; drawInventory(); had = true; } } catch (e) {}
+  if (!had) page('Cek Stock', invBagianChips() + invModeChips() + '<div class="muted center mt">Memuat…</div>');
   try {
-    INV.data = INV.mode === 'riwayat'
-      ? await apiInv('riwayat_masuk', { bagian: INV.bagian, limit: 150 })
-      : await apiInv('inventory', { bagian: INV.bagian });
-    drawInventory();
+    const d = mode === 'riwayat'
+      ? await apiInv('riwayat_masuk', { bagian: bag, limit: 150 })
+      : await apiInv('inventory', { bagian: bag });
+    try { localStorage.setItem(ck, JSON.stringify(d)); } catch (e) {}
+    if (INV.mode === mode && INV.bagian === bag && nav[nav.length - 1] === renderInventory) { INV.data = d; drawInventory(); }
   } catch (e) {
-    page('Cek Stock', invBagianChips() + invModeChips() + `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn mt" onclick="invLoad()">Coba lagi</button></div>`);
+    if (had) toast('Belum bisa update: ' + e.message);
+    else page('Cek Stock', invBagianChips() + invModeChips() + `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn mt" onclick="invLoad()">Coba lagi</button></div>`);
   }
 }
 function drawInventory() {
@@ -366,7 +384,7 @@ const OP = { master: [], q: '', cart: [], catatan: '' };
 async function renderOpname() {
   page('Opname Stok', '<div class="muted center mt">Memuat daftar…</div>');
   if (!OP.master.length) {
-    try { OP.master = await apiStock('order_master'); }
+    try { OP.master = await getMaster(); }
     catch (e) { return page('Opname Stok', `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn mt" onclick="renderOpname()">Coba lagi</button></div>`); }
   }
   drawOpname();
@@ -534,7 +552,7 @@ page('Laporan Keuangan', `<iframe class="embed-frame" src="${h(LAPORAN_URL)}" ti
 async function renderOrder() {
   page('Order bahan / barang', '<div class="muted center mt">Memuat daftar master…</div>'); if (!OM.bagian) { const dv = String((S.staff && S.staff.divisi) || '').toLowerCase(); OM.bagian = dv === 'kitchen' ? 'KITCHEN' : dv === 'foh' ? 'FOH' : 'all'; }
   if (!OM.master.length) {
-    try { OM.master = await apiStock('order_master'); }
+    try { OM.master = await getMaster(); }
     catch (e) { return page('Order bahan / barang', `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn mt" onclick="renderOrder()">Coba lagi</button></div>`); }
   }
   drawOrder();
@@ -714,9 +732,15 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 if (!/^https?:/.test(API)) { $('app').innerHTML = '<main><div class="card"><h3>Alamat API belum diisi</h3><div class="muted">Isi URL Apps Script di file config.js lalu upload ulang.</div></div></main>'; return; }
 try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s && s.staff) { S.staff = s.staff; S.token = s.token; } } catch (e) {}
 if (!S.staff) return renderLogin();
-page('Somtum App', '<div class="muted center mt">Memuat…</div>', true);
-try { S.cfg = await api('config'); nav = []; history.replaceState({}, ''); renderHome(); }
-catch (e) { if (S.staff) { page('Somtum App', `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn primary mt" onclick="boot()">Coba lagi</button><button class="btn mt" onclick="logout(false)">Ganti akun</button></div>`, true); } }
+const cfgKey = 'somtum_cfg_' + S.staff.id;
+try { const c = JSON.parse(localStorage.getItem(cfgKey) || 'null'); if (c) { S.cfg = c; nav = []; history.replaceState({}, ''); renderHome(); } } catch (e) {}
+if (!S.cfg) page('Somtum App', '<div class="muted center mt">Memuat…</div>', true);
+try {
+const fresh = await api('config'); const had = !!S.cfg; S.cfg = fresh;
+try { localStorage.setItem(cfgKey, JSON.stringify(fresh)); } catch (e) {}
+if (!had || (nav.length <= 1 && (!nav.length || nav[0] === renderHome))) { nav = []; history.replaceState({}, ''); renderHome(); }
+}
+catch (e) { if (S.staff && !S.cfg) { page('Somtum App', `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn primary mt" onclick="boot()">Coba lagi</button><button class="btn mt" onclick="logout(false)">Ganti akun</button></div>`, true); } }
 }
 
 /* ===================== login ===================== */
@@ -745,7 +769,7 @@ loading(true, 'Masuk…');
 try {
 const r = await api('login', { staffId: id, pin: pin });
 S.staff = r.staff; S.token = r.token; saveSession(); localStorage.setItem('somtum_last_id', id);
-S.cfg = await api('config'); loading(false); nav = []; history.replaceState({}, ''); renderHome();
+S.cfg = await api('config'); try { localStorage.setItem('somtum_cfg_' + S.staff.id, JSON.stringify(S.cfg)); } catch (e) {} loading(false); nav = []; history.replaceState({}, ''); renderHome();
 } catch (e) { loading(false); toast(e.message); }
 }
 
@@ -762,18 +786,18 @@ async function renderHome() {
 nav = [renderHome];
 const cfg = S.cfg;
 const tiles = (cfg.forms || []).map((f, i) => `<div class="tile" onclick="openForm(${i})"><div class="ic">${tileIcon(f.key)}</div><div class="lb">${h(FORM_LABEL[f.key] || f.title)}</div><div class="sb">${f.sumber === 'Stock' ? 'Stok' : f.sumber === 'Cashflow LP' ? 'Little Pratunam' : 'Somtum Bali'}</div></div>`).join('');
-let extra = `<div class="tile" onclick="show(renderInventory)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><div class="lb">Cek Stock</div><div class="sb">Stok tersedia FOH & Kitchen</div></div>
+let extra = `<div class="tile" onclick="show(renderBarangMasuk)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg><div class="lb">Barang Masuk</div><div class="sb">Catat barang diterima</div></div>
+<div class="tile" onclick="show(renderInventory)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><div class="lb">Cek Stock</div><div class="sb">Stok tersedia FOH & Kitchen</div></div>
 <div class="tile" onclick="show(renderOpname)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div class="lb">Opname Stok</div><div class="sb">Input sisa fisik barang</div></div>
+<div class="tile" onclick="show(renderLaporanStok)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg><div class="lb">Laporan Stok</div><div class="sb">Masuk · keluar · sisa</div></div>
 <div class="tile" onclick="show(renderChecklist)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5-5"/></svg><div class="lb">Checklist buka / tutup</div><div class="sb">${h(S.staff.divisi)}</div></div>
 <div class="tile" onclick="show(renderIzin)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div class="lb">Izin / sakit / cuti</div><div class="sb">Ajukan & lihat status</div></div>
 <div class="tile" onclick="show(renderJadwal)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><div class="lb">Jadwal shift</div><div class="sb">${roleAtLeast('kepala') ? 'Lihat & atur' : 'Minggu ini'}</div></div>`;
 let mgr = '';
-if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderLaporanStok)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg><div class="lb">Laporan Stok</div><div class="sb">Menipis · habis · perlu order</div></div>`;
 if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderAbsensiHariIni)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M2 20c0-3.3 3-6 7-6s7 2.7 7 6"/><circle cx="17" cy="9" r="2.5"/></svg><div class="lb">Absensi hari ini</div><div class="sb">Siapa sudah masuk</div></div>`;
 if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderRekap)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><div class="lb">Rekap absensi</div><div class="sb">Per bulan, untuk gaji</div></div>`;
 if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderDaftarBelanja)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/><path d="M2 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L21 7H6"/></svg><div class="lb">Daftar belanja</div><div class="sb">Kitchen + FOH, kirim WA</div></div>`;
 if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderOrder)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/><path d="M2 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L21 7H6"/></svg><div class="lb">Order bahan / barang</div><div class="sb">Pilih dari master → belanja</div></div>`;
-if (true) mgr += `<div class="tile" onclick="show(renderBarangMasuk)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg><div class="lb">Barang Masuk</div><div class="sb">Catat barang diterima</div></div>`;
 if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderLaporanKeuangan)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><div class="lb">Laporan keuangan</div><div class="sb">Somtum Bali · Little Pratunam</div></div>`;
 const ios = /iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
 page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tombol Bagikan (kotak panah) di Safari → <b>Tambah ke Layar Utama</b>.</div>' : ''}
@@ -783,6 +807,7 @@ ${mgr ? `<h3 style="margin:16px 0 8px;font-size:14px;color:var(--mut)">Menu ${ro
 <div class="sep"></div><button class="btn ghost" onclick="logout(true)">Keluar (${h(S.staff.panggilan)})</button>
 <div class="muted center">v${h(window.SOMTUM_VERSION || '')}</div>`, true);
 refreshAbsen();
+setTimeout(() => { getMaster().catch(() => {}); }, 800);
 }
 async function refreshAbsen() {
 const el = $('absenCard'); if (!el) return;
