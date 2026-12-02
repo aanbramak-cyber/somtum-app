@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/favicon.png">
 <script src="config.js"></script>
-  <script src="belimanual.js?v=7"></script>
+  <script src="belimanual.js?v=9"></script>
 <style>
 :root{--red:#e3342a;--red-d:#b8241c;--red-deep:#a91f18;--red-l:#fdecea;--ink:#1f1f1f;--mut:#6b6b6b;--line:#e6e6e6;--bg:#f4f1ee;--card:#fff;--ok:#1d9e75;--ok-l:#e1f5ee;--warn:#ba7517;--warn-l:#faeeda;--bad:#c62828;--bad-l:#fcebeb;--r:16px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -140,6 +140,18 @@ a{color:var(--red-d)}
 @keyframes pgIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @keyframes pgInBack{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 @media (prefers-reduced-motion:reduce){#app.pg-fwd,#app.pg-back{animation:none}}
+
+/* v1.4 tema coklat (Somtum) */
+:root{--red:#5A3A22;--red-d:#4A2F1F;--red-deep:#2E1E14;--red-l:#EADBC8;--ink:#2E1E14;--mut:#7A5A43;--line:#E3D3BF;--bg:#F6EFE6;--card:#fff;--acc:#C08A5B}
+body{background:var(--bg)}
+.hero{background:var(--red-d)!important}
+.btn.primary{background:var(--red-d)!important;box-shadow:none!important}
+.bn-fab{background:var(--acc)!important;box-shadow:none!important;color:var(--red-deep)!important}
+.bn-item.on{color:var(--red-d)!important}
+.tile{box-shadow:none!important;border-color:var(--line)!important;transition:none!important}
+.tile .ic,.grid .tile .ic{background:var(--red-l)!important;color:var(--red-d)!important}
+.banner{background:#EADBC8!important;border-color:#D9C2A7!important;color:#3B2416!important}
+.sec-h{margin:18px 2px 8px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -844,12 +856,14 @@ const FORM_LABEL = { cekStockKitchen: 'Lapor Stok Kitchen', cekStockFOH: 'Lapor 
 async function renderHome() {
 nav = [renderHome];
 const cfg = S.cfg;
-const tiles = (cfg.forms || []).map((f, i) => `<div class="tile" onclick="openForm(${i})"><div class="ic">${tileIcon(f.key)}</div><div class="lb">${h(FORM_LABEL[f.key] || f.title)}</div><div class="sb">${f.sumber === 'Stock' ? 'Stok' : f.sumber === 'Cashflow LP' ? 'Little Pratunam' : 'Somtum Bali'}</div></div>`).join('');
-let extra = `<div class="tile" onclick="show(renderBarangMasuk)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg><div class="lb">Barang Masuk</div><div class="sb">Catat barang diterima</div></div>
+const tileF = (f, i) => `<div class="tile" onclick="openForm(${i})"><div class="ic">${tileIcon(f.key)}</div><div class="lb">${h(FORM_LABEL[f.key] || f.title)}</div><div class="sb">${f.sumber === 'Stock' ? 'Stok' : f.sumber === 'Cashflow LP' ? 'Little Pratunam' : 'Somtum Bali'}</div></div>`;
+const tiles = (cfg.forms || []).map((f, i) => f.sumber === 'Stock' ? '' : tileF(f, i)).join('');
+const tilesStokForm = (cfg.forms || []).map((f, i) => f.sumber === 'Stock' ? tileF(f, i) : '').join('');
+let extraStok = `<div class="tile" onclick="show(renderBarangMasuk)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg><div class="lb">Barang Masuk</div><div class="sb">Catat barang diterima</div></div>
 <div class="tile" onclick="show(renderInventory)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><div class="lb">Cek Stock</div><div class="sb">Stok tersedia FOH & Kitchen</div></div>
 <div class="tile" onclick="show(renderOpname)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div class="lb">Opname Stok</div><div class="sb">Input sisa fisik barang</div></div>
-<div class="tile" onclick="show(renderLaporanStok)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg><div class="lb">Laporan Stok</div><div class="sb">Masuk · keluar · sisa</div></div>
-<div class="tile" onclick="show(renderChecklist)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5-5"/></svg><div class="lb">Checklist buka / tutup</div><div class="sb">${h(S.staff.divisi)}</div></div>
+<div class="tile" onclick="show(renderLaporanStok)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg><div class="lb">Laporan Stok</div><div class="sb">Masuk · keluar · sisa</div></div>`;
+let extra = `<div class="tile" onclick="show(renderChecklist)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5-5"/></svg><div class="lb">Checklist buka / tutup</div><div class="sb">${h(S.staff.divisi)}</div></div>
 <div class="tile" onclick="show(renderIzin)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div class="lb">Izin / sakit / cuti</div><div class="sb">Ajukan & lihat status</div></div>
 <div class="tile" onclick="show(renderJadwal)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><div class="lb">Jadwal shift</div><div class="sb">${roleAtLeast('kepala') ? 'Lihat & atur' : 'Minggu ini'}</div></div>`;
 let mgr = '';
@@ -862,8 +876,10 @@ const ios = /iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standa
 page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tombol Bagikan (kotak panah) di Safari → <b>Tambah ke Layar Utama</b>.</div>' : ''}
 <div class="card" id="absenCard"><div class="muted">Memuat absensi…</div></div>
 ${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang: Opname Stok</b> (Kitchen ±10 menit, FOH ±5 menit). Tap di sini untuk mulai.</div>` : ''}
-<div class="grid">${tiles}${extra}</div>
-${mgr ? `<h3 style="margin:16px 0 8px;font-size:14px;color:var(--mut)">Menu ${role() === 'owner' ? (S.staff.id === 'S01' ? 'owner' : 'pengelola') : role() === 'manager' ? 'manager' : 'kepala'}</h3><div class="grid">${mgr}</div>` : ''}
+<div class="sec-h">Kasir &amp; laporan</div><div class="grid" id="gridKasir">${tiles}</div>
+<div class="sec-h">Stok</div><div class="grid" id="gridStok">${extraStok}${tilesStokForm}</div>
+<div class="sec-h">Tim</div><div class="grid" id="gridTim">${extra}</div>
+${mgr ? `<h3 class="sec-h">Menu ${role() === 'owner' ? (S.staff.id === 'S01' ? 'owner' : 'pengelola') : role() === 'manager' ? 'manager' : 'kepala'}</h3><div class="grid">${mgr}</div>` : ''}
 <div class="sep"></div><button class="btn ghost" onclick="logout(true)">Keluar (${h(S.staff.panggilan)})</button>
 <div class="muted center">v${h(window.SOMTUM_VERSION || '')}</div>`, true);
 refreshAbsen();

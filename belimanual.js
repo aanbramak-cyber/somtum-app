@@ -231,7 +231,7 @@ function drawLaporanStokBody(){
     try{
       var anyTile = document.querySelector('.tile');
       if(anyTile && !document.getElementById('bmTileBM')){
-        var grid = anyTile.parentNode;
+        var grid = document.getElementById('gridStok') || anyTile.parentNode;
         var wrap = document.createElement('div');
         wrap.innerHTML =
           '<div class="tile" id="bmTileBM" onclick="show(renderBeliManual)"><div class="ic">🛒</div><div class="lb">Beli Manual</div><div class="sb">Tambah barang di luar master</div></div>'
@@ -594,9 +594,8 @@ function drawLaporanStokBody(){
     if (!G) return;
     page(G.title, '<div class="card">'
       + '<h3>Sebelum closing</h3>'
-      + '<div class="muted">Isi dulu <b>laporan hari ini</b> untuk ' + h(G.outlet) + ': kritik / saran customer, komplain, atau masalah. Wajib setiap hari, untuk evaluasi bulanan.</div>'
+      + '<div class="muted">Closing terkunci sampai <b>laporan hari ini</b> untuk ' + h(G.outlet) + ' diisi: situasi hari ini, kritik / saran customer, komplain, atau masalah. Wajib setiap hari.</div>'
       + '<button class="btn primary mt" onclick="mskGateIsi()">Isi laporan &amp; masukan</button>'
-      + '<button class="btn" onclick="mskGateNihil()">Tidak ada kritik / komplain / masalah hari ini</button>'
       + '</div>');
   }
 
