@@ -151,6 +151,8 @@ body{background:var(--bg)}
 .tile{box-shadow:none!important;border-color:var(--line)!important;transition:none!important}
 .tile .ic,.grid .tile .ic{background:var(--red-l)!important;color:var(--red-d)!important}
 .banner{background:#EADBC8!important;border-color:#D9C2A7!important;color:#3B2416!important}
+main.homemain{margin-top:12px!important}
+.hero{padding-bottom:20px!important}
 .sec-h{margin:18px 2px 8px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 </style>
 </head>
@@ -897,7 +899,7 @@ const ios = /iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standa
 page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tombol Bagikan (kotak panah) di Safari → <b>Tambah ke Layar Utama</b>.</div>' : ''}
 <div class="card" id="absenCard"><div class="muted">Memuat absensi…</div></div>
 ${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang: Opname Stok</b> (Kitchen ±10 menit, FOH ±5 menit). Tap di sini untuk mulai.</div>` : ''}
-<div class="grid" style="margin-top:14px"><div class="tile" onclick="show(renderTanyaAI)" style="grid-column:1/-1;flex-direction:row;align-items:center;min-height:64px;background:var(--red-d);border-color:var(--red-d)"><div class="ic" style="background:var(--acc)!important;color:#2E1E14!important"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><div style="flex:1"><div class="lb" style="color:#F6EFE6">Tanya AI</div><div class="sb" style="color:#D9C2A7">Tanya soal stok &amp; belanja</div></div></div></div>
+<div style="margin-top:14px;display:grid"><div class="tile" onclick="show(renderTanyaAI)" style="grid-column:1/-1;flex-direction:row;align-items:center;min-height:64px;background:var(--red-d);border-color:var(--red-d)"><div class="ic" style="background:var(--acc)!important;color:#2E1E14!important"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><div style="flex:1"><div class="lb" style="color:#F6EFE6">Tanya AI</div><div class="sb" style="color:#D9C2A7">Tanya soal stok &amp; belanja</div></div></div></div>
 <div class="sec-h">Kasir &amp; laporan</div><div class="grid" id="gridKasir">${tiles}</div>
 <div class="sec-h">Stok</div><div class="grid" id="gridStok">${extraStok}${tilesStokForm}</div>
 <div class="sec-h">Tim</div><div class="grid" id="gridTim">${extra}</div>
