@@ -865,7 +865,9 @@ const AI = { log: [], busy: false };
 const AI_SARAN_STAFF = ['Barang apa yang menipis atau habis?', 'Apa saja yang perlu diorder besok?', 'Barang apa yang belum di-opname?', 'Jam buka & info Somtum Bali?'];
 const AI_SARAN_MGR = ['Hutang supplier mana yang jatuh tempo minggu ini?', 'Hari apa saja kasir ada selisih kas bulan ini?', 'Laporan / komplain apa saja minggu ini?', 'Barang apa yang menipis atau habis?', 'Bagaimana penjualan 7 hari terakhir?'];
 const AI_INPUT_CONTOH = [['📦 Barang masuk', 'Barang masuk: udang 3 kg dari Dian Prima, cabai rawit 500 gr'], ['📝 Opname', 'Opname malam: ayam fillet sisa 1,5 kg, gula pasir 800 gr'], ['🗑️ Barang keluar', 'Barang keluar: kemangi 200 gr basi dibuang']];
-const AI_JENIS = { masuk: 'Barang masuk', opname: 'Opname stok', keluar: 'Barang keluar' };
+const AI_JENIS = { order: 'Daftar belanja', masuk: 'Barang masuk', opname: 'Opname stok', keluar: 'Barang keluar' };
+function aiOrderTeks(q) { q = String(q || '').toLowerCase(); return /(belanja|order|pesan|mau beli|perlu beli|harus beli|beli besok|untuk besok|buat besok|habis|kurang)/.test(q) && !/(sudah datang|udah datang|baru datang|sudah diterima|barang masuk|nota)/.test(q); }
+function aiIsiSupplier(d) { const m = _MASTER || []; (d.items || []).forEach(it => { if (!String(it.supplier || '').trim()) { const f = m.find(x => String(x.barang).toLowerCase() === String(it.barang).toLowerCase()); if (f && f.supplier) it.supplier = f.supplier; } }); }
 const AI_ALASAN = ['terpakai', 'rusak', 'basi', 'buang', 'pindah', 'lainnya'];
 let AI_SARAN = AI_SARAN_STAFF;
 function aiFmt(t) { return h(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
@@ -873,9 +875,9 @@ function aiTerlihatInput(q) { const tanya = /\?/.test(q) || /^\s*(berapa|apa|apa
 function aiDraftHtml(x, i) {
   const d = x.draft;
   if (x.saved) return `<div class="banner" style="background:#E7F2E9;border-color:#BFD9C5">✅ Tersimpan ke <b>${h(AI_JENIS[d.jenis])}</b>: ${x.saved} barang.</div>`;
-  const jen = ['masuk', 'opname', 'keluar'].map(j => `<button class="chipb ${d.jenis === j ? 'on' : ''}" onclick="aiDraftJenis(${i},'${j}')">${AI_JENIS[j]}</button>`).join('');
+  const jen = ['order', 'masuk', 'opname', 'keluar'].map(j => `<button class="chipb ${d.jenis === j ? 'on' : ''}" onclick="aiDraftJenis(${i},'${j}')">${AI_JENIS[j]}</button>`).join('');
   const rows = d.items.map((it, k) => {
-    const ext = d.jenis === 'masuk' ? `<input placeholder="Supplier (boleh kosong)" value="${h(it.supplier || '')}" oninput="aiDraftSet(${i},${k},'supplier',this.value)" style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;font-size:14px;box-sizing:border-box">`
+    const ext = (d.jenis === 'masuk' || d.jenis === 'order') ? `<input placeholder="Supplier (boleh kosong)" value="${h(it.supplier || '')}" oninput="aiDraftSet(${i},${k},'supplier',this.value)" style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;font-size:14px;box-sizing:border-box">`
       : d.jenis === 'keluar' ? `<select onchange="aiDraftSet(${i},${k},'alasan',this.value)" style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;font-size:14px">${AI_ALASAN.map(a => `<option ${String(it.alasan || 'terpakai').toLowerCase() === a ? 'selected' : ''}>${a}</option>`).join('')}</select>` : '';
     return `<div style="border-top:1px solid var(--line);padding:10px 0">
 <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>${h(it.barang)}</b> <span class="muted" style="font-size:12px">${h(it.bagian)}</span>${it.cocok ? '' : `<div style="color:#B23A2E;font-size:12px;font-weight:700">Belum ada di daftar barang</div>${roleAtLeast('kepala') ? `<button class="btn sm" style="width:auto;margin:4px 0 0" onclick="aiTambahMaster(${i},${k})">＋ Tambah ke master</button>` : '<div class="muted" style="font-size:12px">Minta Head / Manager tambahkan barang ini</div>'}`}${it.catatan ? `<div class="muted" style="font-size:12px">${h(it.catatan)}</div>` : ''}</div><button class="btn sm ghost" style="width:auto;margin:0" onclick="aiDraftDel(${i},${k})">✕</button></div>
@@ -941,14 +943,14 @@ async function aiKirim() {
     let done = false;
     if (aiTerlihatInput(q)) {
       const d = await apiStock('ai_catat', { q: q });
-      if (d && d.jenis && d.jenis !== 'bukan_input' && (d.items || []).length) { item.draft = d; done = true; }
+      if (d && d.jenis && d.jenis !== 'bukan_input' && (d.items || []).length) { if (d.jenis === 'masuk' && aiOrderTeks(q)) d.jenis = 'order'; if (d.jenis === 'order') aiIsiSupplier(d); item.draft = d; done = true; }
     }
     if (!done) { const r = await apiStock('ai_ask', { q: q }); item.a = (r && r.jawab) || '(tidak ada jawaban)'; }
   } catch (e) { item.a = 'Gagal: ' + e.message; }
   AI.busy = false; aiRedraw();
 }
 function aiDraftSet(i, k, f, v) { const it = AI.log[i] && AI.log[i].draft.items[k]; if (!it) return; it[f] = f === 'jumlah' ? (v === '' ? 0 : Number(String(v).replace(',', '.'))) : v; AI.log[i]._sid = null; if (f === 'jumlah') { const n = AI.log[i].draft.items.filter(t => t.cocok && Number(t.jumlah) > 0).length; const btn = $('aiSv' + i); if (btn) { btn.disabled = !n; btn.textContent = `Simpan ke ${AI_JENIS[AI.log[i].draft.jenis]} (${n} barang)`; } } }
-function aiDraftJenis(i, j) { AI.log[i].draft.jenis = j; AI.log[i]._sid = null; aiRedraw(); }
+function aiDraftJenis(i, j) { AI.log[i].draft.jenis = j; if (j === 'order') aiIsiSupplier(AI.log[i].draft); AI.log[i]._sid = null; aiRedraw(); }
 function aiDraftDel(i, k) { AI.log[i].draft.items.splice(k, 1); AI.log[i]._sid = null; aiRedraw(); }
 function aiDraftBatal(i) { AI.log.splice(i, 1); aiRedraw(); }
 async function aiTambahMaster(i, k) {
@@ -973,7 +975,12 @@ async function aiDraftSimpan(i) {
   x.busy = true; aiRedraw();
   try {
     let r;
-    if (d.jenis === 'masuk') r = await apiStock('barang_masuk_add', { items: its.map(it => ({ bagian: it.bagian, barang: it.barang, supplier: it.supplier || '', satuan: it.satuan, jumlah: String(it.jumlah) })), oleh: oleh, catatan: cat, idempotencyKey: x._sid });
+    if (d.jenis === 'order') {
+      const nos = its.filter(it => !String(it.supplier || '').trim());
+      if (nos.length) { x.busy = false; aiRedraw(); return toast('Isi supplier dulu: ' + nos.map(it => it.barang).join(', '), 5000); }
+      r = await apiStock('order_add', { items: its.map((it, k) => ({ bagian: it.bagian, barang: it.barang, supplier: String(it.supplier).trim(), satuan: it.satuan, jumlah: String(it.jumlah), idempotencyKey: x._sid + '-' + k })), oleh: oleh, catatan: cat });
+    }
+    else if (d.jenis === 'masuk') r = await apiStock('barang_masuk_add', { items: its.map(it => ({ bagian: it.bagian, barang: it.barang, supplier: it.supplier || '', satuan: it.satuan, jumlah: String(it.jumlah) })), oleh: oleh, catatan: cat, idempotencyKey: x._sid });
     else if (d.jenis === 'opname') r = await apiInv('opname_add', { items: its.map(it => ({ bagian: it.bagian, barang: it.barang, satuan: it.satuan, sisa: String(it.jumlah) })), oleh: oleh, catatan: cat, idempotencyKey: x._sid });
     else r = await apiStock('barang_keluar_add', { items: its.map(it => ({ bagian: it.bagian, barang: it.barang, satuan: it.satuan, jumlah: it.jumlah, alasan: it.alasan || 'terpakai' })), oleh: oleh, catatan: cat, idempotencyKey: x._sid });
     x.saved = its.length; toast('Tersimpan ✅');
