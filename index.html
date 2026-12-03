@@ -1227,9 +1227,11 @@ function cbSimpan(key, row) {
 }
 function cbOngkos(j) { return Math.floor((j || 0) * 0.2); }
 function cbBaris(j) { if (!j) return 'Rp. 0'; return `Rp. ${rpT(j)} - 40% = ${rpT(j * 0.6)} - ${rpT(j)} = ${rpT(j * 0.4)} : 2 = ${rpT(j * 0.2)}`; }
+function cbSetor(o) { return o && o.besok ? Math.max(0, (o.petty || 0) - o.besok) : 0; }
+function cbPc(o) { return o && o.besok ? `( untuk p. Cash besok ${rpT(o.besok)}, setor ${rpT(cbSetor(o))})` : ''; }
 function cbTeks(d) {
   const st = d.st || {}, lp = d.lp || {};
-  return `*FORMAT FOH CLOSINGAN UNTUK BELANJA*\n( Ongkos Belanja + Laporan Pettycash)\n\n*Ongkos Belanja*\nPenjualan little pratunam ${cbBaris(lp.jual)}\nPenjualan somtum Bali ${cbBaris(st.jual)}\n*Total ongkos belanja besok: Rp. ${rpT(cbOngkos(st.jual) + cbOngkos(lp.jual))}*\n\n*Petty cash*\nSomtum : ${rpT(st.petty)}${st.besok ? `( untuk p. Cash besok ${rpT(st.besok)})` : ''}\nLilprat : ${rpT(lp.petty)}${lp.besok ? `( untuk p. Cash besok ${rpT(lp.besok)})` : ''}`;
+  return `*FORMAT FOH CLOSINGAN UNTUK BELANJA*\n( Ongkos Belanja + Laporan Pettycash)\n\n*Ongkos Belanja*\nPenjualan little pratunam ${cbBaris(lp.jual)}\nPenjualan somtum Bali ${cbBaris(st.jual)}\n*Total ongkos belanja besok: Rp. ${rpT(cbOngkos(st.jual) + cbOngkos(lp.jual))}*\n\n*Petty cash*\nSomtum : ${rpT(st.petty)}${cbPc(st)}\nLilprat : ${rpT(lp.petty)}${cbPc(lp)}${(cbSetor(st) + cbSetor(lp)) ? `\n*Total setor ke owner: Rp. ${rpT(cbSetor(st) + cbSetor(lp))}*` : ''}`;
 }
 function cbHtml() {
   const d = cbLoad(), st = d.st || {}, lp = d.lp || {};
@@ -1237,7 +1239,7 @@ function cbHtml() {
   return `<div class="card"><div style="font-weight:800;font-size:17px">🛒 Ongkos belanja besok</div>
 <div class="center" style="font-size:34px;font-weight:800;margin:6px 0" id="cbTot">Rp ${rpT(cbOngkos(st.jual) + cbOngkos(lp.jual))}</div>
 <div class="muted center" style="font-size:13px">= 20% penjualan (penjualan − 60%, lalu dibagi 2)<br>Somtum Rp ${rpT(st.jual)}${d.st ? '' : ' <b>(closing Somtum belum diisi)</b>'} · Little Pratunam Rp ${rpT(lp.jual)}${d.lp ? '' : ' <b>(closing LP belum diisi)</b>'}</div>
-<div style="font-weight:700;margin-top:12px">Petty cash</div><div class="muted" style="font-size:12px">Sisa = petty cash awal − belanja pakai uang kasir. Ubah kalau beda.</div>
+<div style="font-weight:700;margin-top:12px">Petty cash</div><div class="muted" style="font-size:12px">Sisa = petty cash awal − belanja pakai uang kasir. Isi berapa yang disisakan untuk besok, sisanya otomatis jadi <b>setor ke owner</b>.</div>
 <label class="f">Sisa petty cash Somtum</label>${inp('st', 'petty', st.petty, '0')}
 <label class="f">Untuk petty cash besok (Somtum)</label>${inp('st', 'besok', st.besok, 'mis. 164.000')}
 <label class="f">Sisa petty cash Lilprat</label>${inp('lp', 'petty', lp.petty, '0')}
