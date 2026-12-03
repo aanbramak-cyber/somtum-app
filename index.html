@@ -1034,6 +1034,47 @@ async function pgKirim() {
   catch (e) { toast(e.message, 5000); }
   btn.disabled = false; btn.textContent = 'Kirim ke semua HP staff';
 }
+/* v1.12 KPI karyawan (poin) */
+const KK = { bulan: null, data: null, buka: null };
+function kkBulan(off) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+async function renderKPIKaryawan(b) {
+  KK.bulan = b || KK.bulan || kkBulan(0);
+  page('KPI karyawan', '<div class="card"><div class="muted">Menghitung poin…</div></div>');
+  try { KK.data = await apiStock('kpi_staff', { bulan: KK.bulan }); kkDraw(); }
+  catch (e) { page('KPI karyawan', `<div class="card">${h(e.message)}</div>`); }
+}
+function kkWarna(n) { return n >= 0 ? '#3F7D4E' : '#B23A2E'; }
+function kkRinci(r) {
+  const row = (l, p) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0"><span>${l}</span><b style="color:${kkWarna(p)}">${p > 0 ? '+' : ''}${p}</b></div>`;
+  return `<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px;font-size:14px">${r.rincian.map(i => row(`${h(i.label)} ×${i.jumlah}`, i.poin)).join('')}${r.manual.map(m => row(`${h(m.tgl.slice(8))}/${h(m.tgl.slice(5, 7))} · ${h(m.alasan)}`, m.poin)).join('')}${!r.rincian.length && !r.manual.length ? '<div class="muted">Belum ada poin.</div>' : ''}${KK.data.semua ? `<button class="btn sm mt" onclick="event.stopPropagation();kkBeri('${h(r.id)}')">＋ Beri poin ke ${h(r.nama)}</button>` : ''}</div>`;
+}
+function kkDraw() {
+  const d = KK.data;
+  const pil = [0, -1].map(o => { const b = kkBulan(o); return `<button class="chipb ${KK.bulan === b ? 'on' : ''}" onclick="renderKPIKaryawan('${b}')">${o === 0 ? 'Bulan ini' : 'Bulan lalu'}</button>`; }).join('');
+  let x = `<div class="chips mb">${pil}</div>`;
+  if (d.semua) x += `<button class="btn primary" onclick="kkBeri()">＋ Beri poin (pujian / teguran)</button><div class="muted" style="font-size:12px;margin:4px 0 8px">Tap nama untuk lihat rincian poin.</div>`;
+  x += d.rows.map(r => `<div class="card" ${d.semua ? `onclick="kkToggle('${h(r.id)}')" style="cursor:pointer"` : ''}><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div>${d.semua ? `<b>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : '#' + r.rank}</b> ` : ''}<b>${h(r.nama)}</b> <span class="muted" style="font-size:12px">${h(r.posisi)}</span></div><div style="font-size:22px;font-weight:800;color:${kkWarna(r.total)}">${r.total}<span style="font-size:12px;font-weight:600"> poin</span></div></div>${(KK.buka === r.id || !d.semua) ? kkRinci(r) : ''}</div>`).join('') || '<div class="card muted">Belum ada data.</div>';
+  x += `<div class="card"><div style="font-weight:700;margin-bottom:4px">Cara dapat poin</div>${d.aturan.map(a => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px"><span>${h(a.label)} <span class="muted">(${h(a.per)})</span></span><b style="color:${kkWarna(a.poin)}">${a.poin > 0 ? '+' : ''}${a.poin}</b></div>`).join('')}<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:14px"><span>Poin dari manager: pujian customer, inisiatif, teguran</span><b>±</b></div><div class="muted" style="font-size:12px;margin-top:6px">Dihitung otomatis dari absensi, checklist, laporan harian, input stok &amp; nota, dan closing kas.</div></div>`;
+  page('KPI karyawan', x);
+}
+function kkToggle(id) { KK.buka = KK.buka === id ? null : id; kkDraw(); }
+const KK_CEPAT = [[5, 'Pujian dari customer'], [3, 'Inisiatif / bantu tim'], [-5, 'Komplain customer'], [-3, 'Salah input data'], [-5, 'Tidak ikut SOP']];
+function kkBeri(pre) {
+  const rs = KK.data.rows;
+  page('Beri poin', `<div class="card"><label class="f">Karyawan</label><select id="kkS">${rs.map(r => `<option value="${h(r.id)}" ${pre === r.id ? 'selected' : ''}>${h(r.nama)} — ${h(r.posisi)}</option>`).join('')}</select>
+<label class="f">Pilih cepat</label><div style="display:flex;flex-wrap:wrap;gap:6px">${KK_CEPAT.map((c, i) => `<button class="btn sm ${c[0] > 0 ? '' : 'ghost'}" style="width:auto;margin:0" onclick="kkCepat(${i})">${c[0] > 0 ? '+' : ''}${c[0]} ${h(c[1])}</button>`).join('')}</div>
+<label class="f">Poin (pakai minus untuk teguran)</label><input type="number" id="kkP" placeholder="mis. 5 atau -3">
+<label class="f">Alasan</label><input type="text" id="kkA" maxlength="200" placeholder="mis. dipuji tamu meja 4 karena ramah">
+<button class="btn primary mt" id="kkBtn" onclick="kkSimpan()">Simpan poin</button><button class="btn ghost" onclick="kkDraw()">Batal</button></div>`);
+}
+function kkCepat(i) { $('kkP').value = KK_CEPAT[i][0]; $('kkA').value = KK_CEPAT[i][1]; }
+async function kkSimpan() {
+  const id = $('kkS').value, p = Number($('kkP').value), a = ($('kkA').value || '').trim();
+  if (!p) return toast('Isi poinnya.'); if (!a) return toast('Isi alasannya.');
+  const r = KK.data.rows.find(x => x.id === id), b = $('kkBtn'); b.disabled = true; b.textContent = 'Menyimpan…';
+  try { await apiStock('kpi_poin_add', { staffId: id, nama: r ? r.nama : '', poin: p, alasan: a }); toast('Poin tersimpan ✅'); KK.buka = id; renderKPIKaryawan(KK.bulan); }
+  catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = 'Simpan poin'; }
+}
 async function renderHome() {
 nav = [renderHome];
 const cfg = S.cfg;
@@ -1047,6 +1088,7 @@ let extraStok = `<div class="tile" onclick="show(renderBarangMasuk)"><svg width=
 let extra = `<div class="tile" onclick="show(renderChecklist)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5-5"/></svg><div class="lb">Checklist buka / tutup</div><div class="sb">${h(S.staff.divisi)}</div></div>
 <div class="tile" onclick="show(renderIzin)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div class="lb">Izin / sakit / cuti</div><div class="sb">Ajukan & lihat status</div></div>
 <div class="tile" onclick="show(renderJadwal)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><div class="lb">Jadwal shift</div><div class="sb">${roleAtLeast('kepala') ? 'Lihat & atur' : 'Minggu ini'}</div></div>`;
+extra += `<div class="tile" onclick="show(renderKPIKaryawan)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.8 5.8 21.1l1.4-7L2 9.3l7-.8z"/></svg><div class="lb">${roleAtLeast('manager') ? 'KPI karyawan' : 'Poin saya'}</div><div class="sb">${roleAtLeast('manager') ? 'Peringkat & beri poin' : 'Lihat poin KPI kamu'}</div></div>`;
 let mgr = '';
 if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderAbsensiHariIni)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M2 20c0-3.3 3-6 7-6s7 2.7 7 6"/><circle cx="17" cy="9" r="2.5"/></svg><div class="lb">Absensi hari ini</div><div class="sb">Siapa sudah masuk</div></div>`;
 if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderRekap)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><div class="lb">Rekap absensi</div><div class="sb">Per bulan, untuk gaji</div></div>`;
