@@ -1011,6 +1011,29 @@ function pushSinkron() {
     pushDaftarkan(true).catch(() => {});
   } catch (e) {}
 }
+/* v1.11 info fitur baru + kirim pengumuman */
+const INFO_VER = 'somtum_info_v111';
+function infoBaruHtml() { try { if (localStorage.getItem(INFO_VER)) return ''; } catch (e) { return ''; }
+  return `<div class="card" id="infoBaru" style="border:2px solid var(--acc)"><div style="font-weight:800;font-size:16px">📢 Fitur baru di app</div>
+<div style="line-height:1.6;margin-top:6px;font-size:14px">1. <b>Tanya AI bisa bantu isi stok</b> — barang masuk, opname, barang keluar. Cukup ketik, tap 🎤 lalu ngomong, atau 📷 foto nota supplier. Cek dulu, lalu Simpan.<br>2. <b>Setelah closing</b> langsung muncul <b>ongkos belanja besok</b> + petty cash + setor owner. Tap "Kirim ke WhatsApp".<br>3. <b>Notifikasi HP</b> jam 21.45: pengingat order besok, opname, barang keluar. Aktifkan kalau belum.</div>
+<button class="btn primary mt" onclick="infoTutup();show(renderTanyaAI)">Coba Tanya AI</button><button class="btn ghost" onclick="infoTutup()">Sudah paham, tutup</button></div>`; }
+function infoTutup() { try { localStorage.setItem(INFO_VER, '1'); } catch (e) {} const el = $('infoBaru'); if (el) el.remove(); }
+async function renderPengumuman() {
+  page('Kirim pengumuman', `<div class="card"><div class="muted" id="pgJml">Menghitung HP yang aktif…</div>
+<label class="f">Judul</label><input type="text" id="pgJudul" maxlength="80" placeholder="mis. Rapat staff besok jam 9">
+<label class="f">Isi</label><textarea id="pgIsi" maxlength="300" placeholder="Tulis pengumuman singkat…"></textarea>
+<button class="btn primary mt" id="pgBtn" onclick="pgKirim()">Kirim ke semua HP staff</button>
+<div class="muted" style="font-size:12px;margin-top:6px">Hanya sampai ke HP yang sudah tap "Aktifkan notifikasi HP".</div></div>`);
+  try { const c = await apiStock('push_count', {}); const el = $('pgJml'); if (el) el.innerHTML = `<b>${c.hp}</b> HP aktif (${c.staff.length} staff: ${h(c.staff.join(', ') || '-')})`; } catch (e) { const el = $('pgJml'); if (el) el.textContent = e.message; }
+}
+async function pgKirim() {
+  const t = ($('pgJudul').value || '').trim(), b = ($('pgIsi').value || '').trim();
+  if (!t || !b) return toast('Isi judul dan isi pengumuman.');
+  const btn = $('pgBtn'); btn.disabled = true; btn.textContent = 'Mengirim…';
+  try { const r = await apiStock('push_broadcast', { title: t, isi: b }); toast(`Terkirim ke ${r.terkirim} HP ✅`, 4000); $('pgJudul').value = ''; $('pgIsi').value = ''; }
+  catch (e) { toast(e.message, 5000); }
+  btn.disabled = false; btn.textContent = 'Kirim ke semua HP staff';
+}
 async function renderHome() {
 nav = [renderHome];
 const cfg = S.cfg;
@@ -1030,9 +1053,11 @@ if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderRekap)
 if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderDaftarBelanja)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/><path d="M2 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L21 7H6"/></svg><div class="lb">Daftar belanja</div><div class="sb">Kitchen + FOH, kirim WA</div></div>`;
 if (roleAtLeast('kepala')) mgr += `<div class="tile" onclick="show(renderOrder)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/><path d="M2 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L21 7H6"/></svg><div class="lb">Order bahan / barang</div><div class="sb">Pilih dari master → belanja</div></div>`;
 if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderLaporanKeuangan)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><div class="lb">Laporan keuangan</div><div class="sb">Somtum Bali · Little Pratunam</div></div>`;
+if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderPengumuman)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a3 3 0 0 1 0 6M19 6a7 7 0 0 1 0 12"/></svg><div class="lb">Kirim pengumuman</div><div class="sb">Notifikasi ke HP staff</div></div>`;
 if (roleAtLeast('manager')) mgr += `<div class="tile" onclick="show(renderKPI)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><path d="M12 7v1M7 12h1M16 12h1"/></svg><div class="lb">KPI outlet</div><div class="sb">Skor · hutang · selisih kas</div></div>`;
 const ios = /iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
 page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tombol Bagikan (kotak panah) di Safari → <b>Tambah ke Layar Utama</b>.</div>' : ''}
+${infoBaruHtml()}
 <div class="card" id="absenCard"><div class="muted">Memuat absensi…</div></div>
 ${pushPerluAktif() ? `<div class="banner" style="cursor:pointer" onclick="pushAktifkan()">🔔 <b>Aktifkan notifikasi HP</b> — supaya dapat pengingat closing jam 21.45 (order besok, opname, barang keluar). Tap di sini.</div>` : ''}
 ${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang:</b> 1) Input orderan besok 2) Opname stok (Kitchen ±10 mnt, FOH ±5 mnt) 3) Catat barang keluar. Tap untuk mulai opname.</div>` : ''}
