@@ -1072,7 +1072,7 @@ async function kkSimpan() {
   const id = $('kkS').value, p = Number($('kkP').value), a = ($('kkA').value || '').trim();
   if (!p) return toast('Isi poinnya.'); if (!a) return toast('Isi alasannya.');
   const r = KK.data.rows.find(x => x.id === id), b = $('kkBtn'); b.disabled = true; b.textContent = 'Menyimpan…';
-  try { await apiStock('kpi_poin_add', { staffId: id, nama: r ? r.nama : '', poin: p, alasan: a }); toast('Poin tersimpan ✅'); KK.buka = id; renderKPIKaryawan(KK.bulan); }
+  try { await apiStock('kpi_poin_add', { target: id, nama: r ? r.nama : '', poin: p, alasan: a }); toast('Poin tersimpan ✅'); KK.buka = id; renderKPIKaryawan(KK.bulan); }
   catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = 'Simpan poin'; }
 }
 async function renderHome() {
