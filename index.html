@@ -1037,7 +1037,7 @@ page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tom
 ${pushPerluAktif() ? `<div class="banner" style="cursor:pointer" onclick="pushAktifkan()">🔔 <b>Aktifkan notifikasi HP</b> — supaya dapat pengingat closing jam 21.45 (order besok, opname, barang keluar). Tap di sini.</div>` : ''}
 ${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang:</b> 1) Input orderan besok 2) Opname stok (Kitchen ±10 mnt, FOH ±5 mnt) 3) Catat barang keluar. Tap untuk mulai opname.</div>` : ''}
 <div style="margin-top:14px;display:grid"><div class="tile" onclick="show(renderTanyaAI)" style="grid-column:1/-1;flex-direction:row;align-items:center;min-height:64px;background:var(--red-d);border-color:var(--red-d)"><div class="ic" style="background:var(--acc)!important;color:#2E1E14!important"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><div style="flex:1"><div class="lb" style="color:#F6EFE6">Tanya AI</div><div class="sb" style="color:#D9C2A7">Tanya · input stok pakai suara / foto nota</div></div></div></div>
-<div class="sec-h">Kasir &amp; laporan</div><div class="grid" id="gridKasir">${tiles}</div>
+<div class="sec-h">Kasir &amp; laporan</div><div class="grid" id="gridKasir">${tiles}<div class="tile" onclick="show(renderOngkosBelanja)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/><path d="M2 3h2l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L21 7H6"/></svg><div class="lb">Ongkos belanja</div><div class="sb">Otomatis dari closing</div></div></div>
 <div class="sec-h">Stok</div><div class="grid" id="gridStok">${extraStok}${tilesStokForm}</div>
 <div class="sec-h">Tim</div><div class="grid" id="gridTim">${extra}</div>
 ${mgr ? `<h3 class="sec-h">Menu ${role() === 'owner' ? (S.staff.id === 'S01' ? 'owner' : 'pengelola') : role() === 'manager' ? 'manager' : 'kepala'}</h3><div class="grid">${mgr}</div>` : ''}
@@ -1211,6 +1211,45 @@ const n = nextPage(); if (n === 'submit') return kirimForm();
 FS.hist.push(FS.pageIdx); FS.pageIdx = n; drawForm();
 }
 function mundurPage() { if (!FS.hist.length) return; FS.pageIdx = FS.hist.pop(); drawForm(); }
+/* v1.10 ongkos belanja besok + petty cash (setelah closing) */
+const CB_IDS = { tgl: '1158729551', jual: ['1540965912', '1238081350', '905458093', '887154865', '674095102', '1972104518', '1562784556', '175855146'], pettyAwal: '1508292290', belanja: '1422381622' };
+function cbNum(v) { return Number(String(v == null ? '' : v).replace(/[^\d]/g, '')) || 0; }
+function rpT(n) { return Math.floor(Number(n) || 0).toLocaleString('id-ID'); }
+function cbLoad() { try { return JSON.parse(localStorage.getItem('somtum_cb') || '{}'); } catch (e) { return {}; } }
+function cbPut(d) { try { localStorage.setItem('somtum_cb', JSON.stringify(d)); } catch (e) {} }
+function cbSimpan(key, row) {
+  const tgl = String(row[CB_IDS.tgl] || new Date().toLocaleDateString('en-CA'));
+  let d = cbLoad(); if (d.tgl !== tgl) d = { tgl: tgl };
+  const o = key === 'closingLP' ? 'lp' : 'st';
+  const jual = CB_IDS.jual.reduce((s, id) => s + cbNum(row[id]), 0);
+  const petty = Math.max(0, cbNum(row[CB_IDS.pettyAwal]) - cbNum(row[CB_IDS.belanja]));
+  d[o] = Object.assign(d[o] || {}, { jual: jual, petty: petty }); cbPut(d); return d;
+}
+function cbOngkos(j) { return Math.floor((j || 0) * 0.2); }
+function cbBaris(j) { if (!j) return 'Rp. 0'; return `Rp. ${rpT(j)} - 40% = ${rpT(j * 0.6)} - ${rpT(j)} = ${rpT(j * 0.4)} : 2 = ${rpT(j * 0.2)}`; }
+function cbTeks(d) {
+  const st = d.st || {}, lp = d.lp || {};
+  return `*FORMAT FOH CLOSINGAN UNTUK BELANJA*\n( Ongkos Belanja + Laporan Pettycash)\n\n*Ongkos Belanja*\nPenjualan little pratunam ${cbBaris(lp.jual)}\nPenjualan somtum Bali ${cbBaris(st.jual)}\n*Total ongkos belanja besok: Rp. ${rpT(cbOngkos(st.jual) + cbOngkos(lp.jual))}*\n\n*Petty cash*\nSomtum : ${rpT(st.petty)}${st.besok ? `( untuk p. Cash besok ${rpT(st.besok)})` : ''}\nLilprat : ${rpT(lp.petty)}${lp.besok ? `( untuk p. Cash besok ${rpT(lp.besok)})` : ''}`;
+}
+function cbHtml() {
+  const d = cbLoad(), st = d.st || {}, lp = d.lp || {};
+  const inp = (o, f, v, ph) => `<input type="text" inputmode="numeric" value="${v ? rpT(v) : ''}" placeholder="${ph}" oninput="cbSet('${o}','${f}',this.value)">`;
+  return `<div class="card"><div style="font-weight:800;font-size:17px">🛒 Ongkos belanja besok</div>
+<div class="center" style="font-size:34px;font-weight:800;margin:6px 0" id="cbTot">Rp ${rpT(cbOngkos(st.jual) + cbOngkos(lp.jual))}</div>
+<div class="muted center" style="font-size:13px">= 20% penjualan (penjualan − 60%, lalu dibagi 2)<br>Somtum Rp ${rpT(st.jual)}${d.st ? '' : ' <b>(closing Somtum belum diisi)</b>'} · Little Pratunam Rp ${rpT(lp.jual)}${d.lp ? '' : ' <b>(closing LP belum diisi)</b>'}</div>
+<div style="font-weight:700;margin-top:12px">Petty cash</div><div class="muted" style="font-size:12px">Sisa = petty cash awal − belanja pakai uang kasir. Ubah kalau beda.</div>
+<label class="f">Sisa petty cash Somtum</label>${inp('st', 'petty', st.petty, '0')}
+<label class="f">Untuk petty cash besok (Somtum)</label>${inp('st', 'besok', st.besok, 'mis. 164.000')}
+<label class="f">Sisa petty cash Lilprat</label>${inp('lp', 'petty', lp.petty, '0')}
+<label class="f">Untuk petty cash besok (Lilprat)</label>${inp('lp', 'besok', lp.besok, 'boleh kosong')}
+<div style="font-weight:700;margin-top:12px">Teks untuk grup WA</div>
+<pre id="cbTeks" style="white-space:pre-wrap;font:inherit;font-size:13px;background:#F7F0E6;border:1px solid var(--line);border-radius:12px;padding:10px;margin:6px 0">${h(cbTeks(d))}</pre>
+<button class="btn primary" onclick="cbKirimWA()">Kirim ke WhatsApp</button><button class="btn" onclick="cbSalin()">Salin teks</button></div>`;
+}
+function cbSet(o, f, v) { const d = cbLoad(); d[o] = d[o] || {}; d[o][f] = cbNum(v); cbPut(d); const p = $('cbTeks'); if (p) p.textContent = cbTeks(d); }
+function cbSalin() { const t = cbTeks(cbLoad()); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Teks tersalin ✅ Tempel di grup WA.')).catch(() => toast('Tekan lama teksnya lalu Salin.')); }
+function cbKirimWA() { location.href = 'https://wa.me/?text=' + encodeURIComponent(cbTeks(cbLoad())); }
+function renderOngkosBelanja() { page('Ongkos belanja besok', cbHtml()); }
 async function kirimForm() {
 if (FS.multi) { for (let i = 0; i < FS.rows.length; i++) if (!validasi(FS.sc.pages[0].items, i)) return; }
 else { if (!validasi(FS.sc.pages[FS.pageIdx].items, 0)) return; }
@@ -1222,8 +1261,10 @@ try {
 const r = await api('form_submit', { key: FS.key, rows: rows });
 loading(false);
 const key = FS.key, title = FS.sc.title;
+const isClosing = /^closing/.test(key); if (isClosing) { try { cbSimpan(key, rows[0]); } catch (e) {} }
 page(title, `<div class="card center"><div style="font-size:44px">✅</div><h3>${r.terkirim} data terkirim</h3><div class="muted">${r.detail.map(d => h(d.ringkas)).join('<br>')}</div></div>
-<button class="btn primary" onclick="openFormKey('${h(key)}')">Isi lagi</button><button class="btn" onclick="renderHome()">Ke beranda</button>`);
+${isClosing ? cbHtml() : ''}
+${isClosing ? '' : `<button class="btn primary" onclick="openFormKey('${h(key)}')">Isi lagi</button>`}<button class="btn" onclick="renderHome()">Ke beranda</button>`);
 } catch (e) { loading(false); toast(e.message, 5000); }
 }
 
