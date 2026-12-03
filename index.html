@@ -571,22 +571,27 @@ function belSupText(i) {
   if (!list.length) return '';
   return `🛒 *Belanja Somtum — ${sup}*\n` + list.map(it => `- ${it.barang} ${it.order || ''} ${it.satuan || ''}`.trim()).join('\n') + '\n';
 }
+function belSentMap() { try { const d = JSON.parse(localStorage.getItem('somtum_bel_sent') || '{}'); return d.tgl === new Date().toDateString() ? d : { tgl: new Date().toDateString(), s: {} }; } catch (e) { return { tgl: new Date().toDateString(), s: {} }; } }
+function belSent(sup) { return !!belSentMap().s[sup]; }
+function belMarkSent(sup) { const d = belSentMap(); d.s[sup] = 1; try { localStorage.setItem('somtum_bel_sent', JSON.stringify(d)); } catch (e) {} }
 function belKirimWASup(i) {
   const txt = belSupText(i);
   if (!txt) return toast('Tidak ada item aktif untuk supplier ini.');
   window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+  belMarkSent((BEL.groupOrder || [])[i]); setTimeout(drawBelanja, 300);
 }
 async function belCopySup(i) {
   const txt = belSupText(i);
   if (!txt) return toast('Tidak ada item aktif untuk supplier ini.');
-  try { await navigator.clipboard.writeText(txt); toast('Teks belanja disalin.'); }
+  try { await navigator.clipboard.writeText(txt); belMarkSent((BEL.groupOrder || [])[i]); toast('Teks belanja disalin. Tempel & kirim ke supplier di WA.'); drawBelanja(); }
   catch (e) { toast('Gagal menyalin, coba Kirim WA.', 3500); }
 }
 async function belSiapOrderSup(i) {
   const sup = (BEL.groupOrder || [])[i];
   const list = belSupItems(i);
   if (!list.length) return;
-  const ok = await ask('Tandai sudah diorder?', `<div class="muted">Semua ${list.length} barang dari ${h(sup)} akan hilang dari daftar (ditandai sudah diorder).</div>`, [{ label: 'Batal', value: false }, { label: 'Ya, sudah', value: true, cls: 'primary' }]);
+  if (!belSent(sup)) { const k = await ask('Kirim WA dulu', `<div class="muted">Pesanan ke ${h(sup)} belum dikirim lewat WA. Kirim dulu ke supplier, baru tandai sudah diorder.</div>`, [{ label: 'Batal', value: false }, { label: 'Kirim WA sekarang', value: true, cls: 'primary' }]); if (k) belKirimWASup(i); return; }
+  const ok = await ask('Tandai sudah diorder?', `<div class="muted">Pesanan ke ${h(sup)} sudah dikirim lewat WA? ${list.length} barang akan masuk ke <b>Barang Masuk</b> dan hilang dari daftar belanja.</div>`, [{ label: 'Batal', value: false }, { label: 'Ya, sudah', value: true, cls: 'primary' }]);
   if (!ok) return;
   BEL.busyId = 'sup:' + i; drawBelanja();
   try { await apiStock('belanja_supplier_done', { supplier: sup }); toast('Ditandai sudah diorder.'); }
@@ -610,7 +615,7 @@ function drawBelanja() {
     const busyThis = busy === 'sup:' + i;
     const foot = busyThis
       ? '<div class="muted mt" style="font-size:12px">Menyimpan…</div>'
-      : `<div class="row mt" style="gap:8px"><button class="btn sm" style="flex:1" onclick="belCopySup(${i})">Copy teks</button><button class="btn sm ok" style="flex:1" onclick="belKirimWASup(${i})">Kirim WA</button></div><button class="btn sm mt" style="width:100%" onclick="belSiapOrderSup(${i})">&#10003; Tandai sudah diorder</button>`;
+      : `<div class="row mt" style="gap:8px"><button class="btn sm" style="flex:1" onclick="belCopySup(${i})">Copy teks</button><button class="btn sm ok" style="flex:1" onclick="belKirimWASup(${i})">Kirim WA</button></div><button class="btn sm mt ${belSent(sup) ? 'primary' : 'ghost'}" style="width:100%" onclick="belSiapOrderSup(${i})">${belSent(sup) ? '&#10003; Tandai sudah diorder' : '&#128274; Tandai sudah diorder (kirim WA dulu)'}</button>`;
     return `<div class="card" style="padding:12px 13px;margin-bottom:10px"><div class="row"><b class="grow">${h(sup)}</b><span class="muted" style="font-size:12px">${list.length} barang</span></div>${rows}${foot}</div>`;
   }).join('');
   page('Daftar Belanja', body);
