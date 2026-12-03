@@ -864,7 +864,7 @@ const AI_JENIS = { masuk: 'Barang masuk', opname: 'Opname stok', keluar: 'Barang
 const AI_ALASAN = ['terpakai', 'rusak', 'basi', 'buang', 'pindah', 'lainnya'];
 let AI_SARAN = AI_SARAN_STAFF;
 function aiFmt(t) { return h(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
-function aiTerlihatInput(q) { return /(masuk|datang|diterima|terima|beli|belanja tiba|opname|sisa|keluar|kepake|kepakai|terpakai|dipakai|buang|dibuang|basi|busuk|rusak|tumpah|expired|kadaluarsa)/i.test(q) && !/\b(berapa|apa saja|apakah|kapan|kenapa|gimana|bagaimana)\b|\?/i.test(q); }
+function aiTerlihatInput(q) { const tanya = /\?/.test(q) || /^\s*(berapa|apa|apakah|kapan|kenapa|mengapa|gimana|bagaimana|siapa|dimana|di mana|mana|jelaskan|tolong jelaskan)\b/i.test(q); if (!tanya) return true; return /\d/.test(q) && /(opname|sisa|masuk|datang|keluar|stok|stock)/i.test(q) && (q.match(/\d+/g) || []).length >= 3; }
 function aiDraftHtml(x, i) {
   const d = x.draft;
   if (x.saved) return `<div class="banner" style="background:#E7F2E9;border-color:#BFD9C5">✅ Tersimpan ke <b>${h(AI_JENIS[d.jenis])}</b>: ${x.saved} barang.</div>`;
