@@ -855,29 +855,84 @@ return '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="curr
 }
 // Ganti label tampilan form input stok lama, supaya tak bentrok dengan menu "Cek Stock" (tampilan) yang baru.
 const FORM_LABEL = { cekStockKitchen: 'Lapor Stok Kitchen', cekStockFOH: 'Lapor Stok FOH' };
-/* v1.5 Tanya AI */
+/* v1.5 Tanya AI  +  v1.8 AI bantu input stok */
 const AI = { log: [], busy: false };
 const AI_SARAN_STAFF = ['Barang apa yang menipis atau habis?', 'Apa saja yang perlu diorder besok?', 'Barang apa yang belum di-opname?', 'Jam buka & info Somtum Bali?'];
 const AI_SARAN_MGR = ['Hutang supplier mana yang jatuh tempo minggu ini?', 'Hari apa saja kasir ada selisih kas bulan ini?', 'Laporan / komplain apa saja minggu ini?', 'Barang apa yang menipis atau habis?', 'Bagaimana penjualan 7 hari terakhir?'];
+const AI_INPUT_CONTOH = [['📦 Barang masuk', 'Barang masuk: udang 3 kg dari Dian Prima, cabai rawit 500 gr'], ['📝 Opname', 'Opname malam: ayam fillet sisa 1,5 kg, gula pasir 800 gr'], ['🗑️ Barang keluar', 'Barang keluar: kemangi 200 gr basi dibuang']];
+const AI_JENIS = { masuk: 'Barang masuk', opname: 'Opname stok', keluar: 'Barang keluar' };
+const AI_ALASAN = ['terpakai', 'rusak', 'basi', 'buang', 'pindah', 'lainnya'];
 let AI_SARAN = AI_SARAN_STAFF;
 function aiFmt(t) { return h(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
+function aiTerlihatInput(q) { return /(masuk|datang|diterima|terima|beli|belanja tiba|opname|sisa|keluar|kepake|kepakai|terpakai|dipakai|buang|dibuang|basi|busuk|rusak|tumpah|expired|kadaluarsa)/i.test(q) && !/\b(berapa|apa saja|apakah|kapan|kenapa|gimana|bagaimana)\b|\?/i.test(q); }
+function aiDraftHtml(x, i) {
+  const d = x.draft;
+  if (x.saved) return `<div class="banner" style="background:#E7F2E9;border-color:#BFD9C5">✅ Tersimpan ke <b>${h(AI_JENIS[d.jenis])}</b>: ${x.saved} barang.</div>`;
+  const jen = ['masuk', 'opname', 'keluar'].map(j => `<button class="chipb ${d.jenis === j ? 'on' : ''}" onclick="aiDraftJenis(${i},'${j}')">${AI_JENIS[j]}</button>`).join('');
+  const rows = d.items.map((it, k) => {
+    const ext = d.jenis === 'masuk' ? `<input placeholder="Supplier (boleh kosong)" value="${h(it.supplier || '')}" oninput="aiDraftSet(${i},${k},'supplier',this.value)" style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;font-size:14px;box-sizing:border-box">`
+      : d.jenis === 'keluar' ? `<select onchange="aiDraftSet(${i},${k},'alasan',this.value)" style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;font-size:14px">${AI_ALASAN.map(a => `<option ${String(it.alasan || 'terpakai').toLowerCase() === a ? 'selected' : ''}>${a}</option>`).join('')}</select>` : '';
+    return `<div style="border-top:1px solid var(--line);padding:10px 0">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>${h(it.barang)}</b> <span class="muted" style="font-size:12px">${h(it.bagian)}</span>${it.cocok ? '' : '<div style="color:#B23A2E;font-size:12px;font-weight:700">Tidak ada di daftar barang — tidak ikut disimpan</div>'}${it.catatan ? `<div class="muted" style="font-size:12px">${h(it.catatan)}</div>` : ''}</div><button class="btn sm ghost" style="width:auto;margin:0" onclick="aiDraftDel(${i},${k})">✕</button></div>
+${it.cocok ? `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="muted" style="font-size:13px">${d.jenis === 'opname' ? 'Sisa fisik' : 'Jumlah'}</span><input type="number" inputmode="decimal" step="any" value="${it.jumlah || ''}" placeholder="isi" oninput="aiDraftSet(${i},${k},'jumlah',this.value)" style="flex:1;border:1px solid ${it.jumlah ? 'var(--line)' : '#B23A2E'};border-radius:10px;padding:8px;font:inherit;font-size:16px;min-width:0"><b>${h(it.satuan)}</b></div>${ext}` : ''}</div>`;
+  }).join('');
+  const n = d.items.filter(it => it.cocok && Number(it.jumlah) > 0).length;
+  return `<div class="muted" style="font-size:13px;margin-bottom:6px">AI menyiapkan isian ini. <b>Cek dulu</b> jumlah &amp; satuannya, lalu Simpan.</div>
+<div class="chips mb">${jen}</div>
+${d.pertanyaan ? `<div class="banner" style="font-size:13px">⚠️ ${h(d.pertanyaan)}</div>` : ''}
+${rows || '<div class="muted">Tidak ada barang terbaca.</div>'}
+<button id="aiSv${i}" class="btn primary mt" onclick="aiDraftSimpan(${i})" ${n && !x.busy ? '' : 'disabled'}>${x.busy ? 'Menyimpan…' : `Simpan ke ${AI_JENIS[d.jenis]} (${n} barang)`}</button>
+<button class="btn ghost" onclick="aiDraftBatal(${i})">Batal</button>`;
+}
 function renderTanyaAI() {
   AI_SARAN = roleAtLeast('manager') ? AI_SARAN_MGR : AI_SARAN_STAFF;
-  let body = `<div class="card"><div class="muted">${roleAtLeast('manager') ? 'Tanya soal Somtum, stok, belanja, selisih kas, hutang jatuh tempo, laporan &amp; komplain.' : 'Tanya soal Somtum, stok &amp; belanja.'} Maks 40 pertanyaan/hari. Cek lagi jawaban penting sebelum dipakai.</div>
-<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${AI_SARAN.map((s, i) => `<button class="btn sm ghost" style="width:auto;margin:0" onclick="aiTanya(${i})">${h(s)}</button>`).join('')}</div>
-<label class="f" for="aiQ">Pertanyaan</label><textarea id="aiQ" rows="3" placeholder="Tulis pertanyaan…" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;font-size:15px"></textarea>
-<button class="btn primary mt" onclick="aiKirim()" ${AI.busy ? 'disabled' : ''}>${AI.busy ? 'Sedang mencari jawaban…' : 'Tanya'}</button></div>`;
-  body += AI.log.map(x => `<div class="card"><div style="font-weight:700;margin-bottom:6px">${h(x.q)}</div><div style="line-height:1.55">${x.a === null ? '<span class="muted">Menunggu jawaban…</span>' : aiFmt(x.a)}</div></div>`).join('');
+  let body = `<div class="card"><div class="muted">${roleAtLeast('manager') ? 'Tanya soal Somtum, stok, belanja, selisih kas, hutang jatuh tempo, laporan &amp; komplain.' : 'Tanya soal Somtum, stok &amp; belanja.'} <b>Bisa juga minta tolong isikan</b> barang masuk, opname, atau barang keluar — tulis saja seperti chat.</div>
+<div style="font-weight:700;font-size:13px;margin-top:10px">Bantu input stok:</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${AI_INPUT_CONTOH.map((s, i) => `<button class="btn sm" style="width:auto;margin:0" onclick="aiIsiContoh(${i})">${h(s[0])}</button>`).join('')}</div>
+<div style="font-weight:700;font-size:13px;margin-top:10px">Tanya cepat:</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${AI_SARAN.map((s, i) => `<button class="btn sm ghost" style="width:auto;margin:0" onclick="aiTanya(${i})">${h(s)}</button>`).join('')}</div>
+<label class="f" for="aiQ">Tulis di sini</label><textarea id="aiQ" rows="3" placeholder="Contoh: udang masuk 3 kg dari Dian Prima" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;font-size:15px"></textarea>
+<button class="btn primary mt" onclick="aiKirim()" ${AI.busy ? 'disabled' : ''}>${AI.busy ? 'Sedang diproses…' : 'Kirim'}</button>
+<div class="muted" style="font-size:12px;margin-top:6px">Maks 40 pertanyaan &amp; 60 input per hari. Cek lagi jawaban penting sebelum dipakai.</div></div>`;
+  body += AI.log.map((x, i) => `<div class="card"><div style="font-weight:700;margin-bottom:6px">${h(x.q)}</div><div style="line-height:1.55">${x.draft ? aiDraftHtml(x, i) : x.a === null ? '<span class="muted">Sedang diproses…</span>' : aiFmt(x.a)}</div></div>`).join('');
   page('Tanya AI', body);
 }
 function aiTanya(i) { const el = $('aiQ'); if (el) { el.value = AI_SARAN[i]; aiKirim(); } }
+function aiIsiContoh(i) { const el = $('aiQ'); if (el) { el.value = AI_INPUT_CONTOH[i][1]; el.focus(); el.setSelectionRange(el.value.length, el.value.length); toast('Ganti contohnya dengan barang & jumlah yang benar, lalu Kirim.', 3500); } }
+function aiRedraw() { if (nav[nav.length - 1] === renderTanyaAI) { const el = $('aiQ'); const v = el ? el.value : ''; renderTanyaAI(); const e2 = $('aiQ'); if (e2) e2.value = v; } }
 async function aiKirim() {
   const el = $('aiQ'); const q = ((el && el.value) || '').trim();
   if (!q || AI.busy) return;
-  AI.busy = true; const item = { q: q, a: null }; AI.log.unshift(item); renderTanyaAI();
-  try { const r = await apiStock('ai_ask', { q: q }); item.a = (r && r.jawab) || '(tidak ada jawaban)'; }
-  catch (e) { item.a = 'Gagal: ' + e.message; }
-  AI.busy = false; if (nav[nav.length - 1] === renderTanyaAI) renderTanyaAI();
+  AI.busy = true; const item = { q: q, a: null }; AI.log.unshift(item); if (el) el.value = ''; renderTanyaAI();
+  try {
+    let done = false;
+    if (aiTerlihatInput(q)) {
+      const d = await apiStock('ai_catat', { q: q });
+      if (d && d.jenis && d.jenis !== 'bukan_input' && (d.items || []).length) { item.draft = d; done = true; }
+    }
+    if (!done) { const r = await apiStock('ai_ask', { q: q }); item.a = (r && r.jawab) || '(tidak ada jawaban)'; }
+  } catch (e) { item.a = 'Gagal: ' + e.message; }
+  AI.busy = false; aiRedraw();
+}
+function aiDraftSet(i, k, f, v) { const it = AI.log[i] && AI.log[i].draft.items[k]; if (!it) return; it[f] = f === 'jumlah' ? (v === '' ? 0 : Number(String(v).replace(',', '.'))) : v; AI.log[i]._sid = null; if (f === 'jumlah') { const n = AI.log[i].draft.items.filter(t => t.cocok && Number(t.jumlah) > 0).length; const btn = $('aiSv' + i); if (btn) { btn.disabled = !n; btn.textContent = `Simpan ke ${AI_JENIS[AI.log[i].draft.jenis]} (${n} barang)`; } } }
+function aiDraftJenis(i, j) { AI.log[i].draft.jenis = j; AI.log[i]._sid = null; aiRedraw(); }
+function aiDraftDel(i, k) { AI.log[i].draft.items.splice(k, 1); AI.log[i]._sid = null; aiRedraw(); }
+function aiDraftBatal(i) { AI.log.splice(i, 1); aiRedraw(); }
+async function aiDraftSimpan(i) {
+  const x = AI.log[i]; if (!x || x.busy) return; const d = x.draft;
+  const its = d.items.filter(it => it.cocok && Number(it.jumlah) > 0);
+  if (!its.length) return toast('Isi jumlahnya dulu.');
+  if (!x._sid) x._sid = 'ai' + Date.now() + Math.random().toString(36).slice(2, 8);
+  const oleh = S.staff.panggilan || S.staff.nama, cat = 'via Tanya AI';
+  x.busy = true; aiRedraw();
+  try {
+    let r;
+    if (d.jenis === 'masuk') r = await apiStock('barang_masuk_add', { items: its.map(it => ({ bagian: it.bagian, barang: it.barang, supplier: it.supplier || '', satuan: it.satuan, jumlah: String(it.jumlah) })), oleh: oleh, catatan: cat, idempotencyKey: x._sid });
+    else if (d.jenis === 'opname') r = await apiInv('opname_add', { items: its.map(it => ({ bagian: it.bagian, barang: it.barang, satuan: it.satuan, sisa: String(it.jumlah) })), oleh: oleh, catatan: cat, idempotencyKey: x._sid });
+    else r = await apiStock('barang_keluar_add', { items: its.map(it => ({ bagian: it.bagian, barang: it.barang, satuan: it.satuan, jumlah: it.jumlah, alasan: it.alasan || 'terpakai' })), oleh: oleh, catatan: cat, idempotencyKey: x._sid });
+    x.saved = its.length; toast('Tersimpan ✅');
+  } catch (e) { toast(e.message + ' — tekan Simpan sekali lagi, aman tidak dobel.', 5000); }
+  x.busy = false; aiRedraw();
 }
 /* v1.6 KPI outlet */
 function rp(n) { return 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID'); }
