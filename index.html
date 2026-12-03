@@ -886,12 +886,13 @@ ${rows || '<div class="muted">Tidak ada barang terbaca.</div>'}
 }
 function renderTanyaAI() {
   AI_SARAN = roleAtLeast('manager') ? AI_SARAN_MGR : AI_SARAN_STAFF;
-  let body = `<div class="card"><div class="muted">${roleAtLeast('manager') ? 'Tanya soal Somtum, stok, belanja, selisih kas, hutang jatuh tempo, laporan &amp; komplain.' : 'Tanya soal Somtum, stok &amp; belanja.'} <b>Bisa juga minta tolong isikan</b> barang masuk, opname, atau barang keluar — tulis saja seperti chat.</div>
+  let body = `<div class="card"><div class="muted">${roleAtLeast('manager') ? 'Tanya soal Somtum, stok, belanja, selisih kas, hutang jatuh tempo, laporan &amp; komplain.' : 'Tanya soal Somtum, stok &amp; belanja.'} <b>Bisa juga minta tolong isikan</b> barang masuk, opname, atau barang keluar — <b>ketik, tap 🎤 lalu ngomong, atau 📷 foto nota supplier</b>.</div>
 <div style="font-weight:700;font-size:13px;margin-top:10px">Bantu input stok:</div>
 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${AI_INPUT_CONTOH.map((s, i) => `<button class="btn sm" style="width:auto;margin:0" onclick="aiIsiContoh(${i})">${h(s[0])}</button>`).join('')}</div>
 <div style="font-weight:700;font-size:13px;margin-top:10px">Tanya cepat:</div>
 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${AI_SARAN.map((s, i) => `<button class="btn sm ghost" style="width:auto;margin:0" onclick="aiTanya(${i})">${h(s)}</button>`).join('')}</div>
 <label class="f" for="aiQ">Tulis di sini</label><textarea id="aiQ" rows="3" placeholder="Contoh: udang masuk 3 kg dari Dian Prima" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;font-size:15px"></textarea>
+<div style="display:flex;gap:8px;margin-top:8px"><button id="aiMicBtn" class="btn" style="margin:0;flex:1" onclick="aiMic()">🎤 Ngomong</button><label class="btn" style="margin:0;flex:1;text-align:center;cursor:pointer">📷 Foto nota<input type="file" accept="image/*" capture="environment" style="display:none" onchange="aiFoto(this)"></label></div>
 <button class="btn primary mt" onclick="aiKirim()" ${AI.busy ? 'disabled' : ''}>${AI.busy ? 'Sedang diproses…' : 'Kirim'}</button>
 <div class="muted" style="font-size:12px;margin-top:6px">Maks 40 pertanyaan &amp; 60 input per hari. Cek lagi jawaban penting sebelum dipakai.</div></div>`;
   body += AI.log.map((x, i) => `<div class="card"><div style="font-weight:700;margin-bottom:6px">${h(x.q)}</div><div style="line-height:1.55">${x.draft ? aiDraftHtml(x, i) : x.a === null ? '<span class="muted">Sedang diproses…</span>' : aiFmt(x.a)}</div></div>`).join('');
@@ -900,7 +901,34 @@ function renderTanyaAI() {
 function aiTanya(i) { const el = $('aiQ'); if (el) { el.value = AI_SARAN[i]; aiKirim(); } }
 function aiIsiContoh(i) { const el = $('aiQ'); if (el) { el.value = AI_INPUT_CONTOH[i][1]; el.focus(); el.setSelectionRange(el.value.length, el.value.length); toast('Ganti contohnya dengan barang & jumlah yang benar, lalu Kirim.', 3500); } }
 function aiRedraw() { if (nav[nav.length - 1] === renderTanyaAI) { const el = $('aiQ'); const v = el ? el.value : ''; renderTanyaAI(); const e2 = $('aiQ'); if (e2) e2.value = v; } }
+let _aiRec = null;
+function aiMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('HP ini belum bisa input suara di app. Pakai tombol 🎤 di keyboard HP.', 5000);
+  if (_aiRec) { _aiRec.stop(); return; }
+  const el = $('aiQ'); if (!el) return; const base = el.value.trim() ? el.value.trim() + ' ' : '';
+  const r = new SR(); r.lang = 'id-ID'; r.interimResults = true; r.continuous = true;
+  r.onresult = e => { let t = ''; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; el.value = base + t; };
+  r.onend = () => { _aiRec = null; const b = $('aiMicBtn'); if (b) b.textContent = '🎤 Ngomong'; };
+  r.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') toast('Suara tidak tertangkap (' + e.error + '). Coba lagi.'); };
+  _aiRec = r; try { r.start(); } catch (x) { _aiRec = null; return; } const b = $('aiMicBtn'); if (b) b.textContent = '⏹️ Selesai ngomong';
+}
+function aiKecilkan(file) { return new Promise((ok, no) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { const M = 1600; const s = Math.min(1, M / Math.max(im.width, im.height)); const w = Math.round(im.width * s), t = Math.round(im.height * s); const c = document.createElement('canvas'); c.width = w; c.height = t; c.getContext('2d').drawImage(im, 0, 0, w, t); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.75).split(',')[1]); }; im.onerror = () => no(new Error('Foto tidak bisa dibuka')); im.src = u; }); }
+async function aiFoto(inp) {
+  const f = inp.files && inp.files[0]; inp.value = ''; if (!f || AI.busy) return;
+  if (_aiRec) _aiRec.stop();
+  const el = $('aiQ'); const cat = ((el && el.value) || '').trim();
+  AI.busy = true; const item = { q: '📷 Foto nota' + (cat ? ' — ' + cat : ''), a: null }; AI.log.unshift(item); if (el) el.value = ''; renderTanyaAI();
+  try {
+    const img = await aiKecilkan(f);
+    const d = await apiStock('ai_catat', { q: cat, img: img });
+    if (d && (d.items || []).length) { if (d.jenis === 'bukan_input') d.jenis = 'masuk'; item.draft = d; }
+    else item.a = (d && d.pertanyaan) || 'Nota tidak terbaca. Coba foto lebih dekat & terang.';
+  } catch (e) { item.a = 'Gagal: ' + e.message; }
+  AI.busy = false; aiRedraw();
+}
 async function aiKirim() {
+  if (_aiRec) _aiRec.stop();
   const el = $('aiQ'); const q = ((el && el.value) || '').trim();
   if (!q || AI.busy) return;
   AI.busy = true; const item = { q: q, a: null }; AI.log.unshift(item); if (el) el.value = ''; renderTanyaAI();
@@ -1008,7 +1036,7 @@ page('Somtum App', `${ios ? '<div class="banner">Supaya jadi icon di HP: tap tom
 <div class="card" id="absenCard"><div class="muted">Memuat absensi…</div></div>
 ${pushPerluAktif() ? `<div class="banner" style="cursor:pointer" onclick="pushAktifkan()">🔔 <b>Aktifkan notifikasi HP</b> — supaya dapat pengingat closing jam 21.45 (order besok, opname, barang keluar). Tap di sini.</div>` : ''}
 ${new Date().getHours() >= 19 ? `<div class="banner" style="cursor:pointer" onclick="show(renderOpname)">🌙 <b>Sebelum pulang:</b> 1) Input orderan besok 2) Opname stok (Kitchen ±10 mnt, FOH ±5 mnt) 3) Catat barang keluar. Tap untuk mulai opname.</div>` : ''}
-<div style="margin-top:14px;display:grid"><div class="tile" onclick="show(renderTanyaAI)" style="grid-column:1/-1;flex-direction:row;align-items:center;min-height:64px;background:var(--red-d);border-color:var(--red-d)"><div class="ic" style="background:var(--acc)!important;color:#2E1E14!important"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><div style="flex:1"><div class="lb" style="color:#F6EFE6">Tanya AI</div><div class="sb" style="color:#D9C2A7">Tanya soal Somtum, stok, kas &amp; hutang</div></div></div></div>
+<div style="margin-top:14px;display:grid"><div class="tile" onclick="show(renderTanyaAI)" style="grid-column:1/-1;flex-direction:row;align-items:center;min-height:64px;background:var(--red-d);border-color:var(--red-d)"><div class="ic" style="background:var(--acc)!important;color:#2E1E14!important"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><div style="flex:1"><div class="lb" style="color:#F6EFE6">Tanya AI</div><div class="sb" style="color:#D9C2A7">Tanya · input stok pakai suara / foto nota</div></div></div></div>
 <div class="sec-h">Kasir &amp; laporan</div><div class="grid" id="gridKasir">${tiles}</div>
 <div class="sec-h">Stok</div><div class="grid" id="gridStok">${extraStok}${tilesStokForm}</div>
 <div class="sec-h">Tim</div><div class="grid" id="gridTim">${extra}</div>
