@@ -192,7 +192,8 @@ async function tgAktifkanNotif(ev) {
   function start() {
     if (started) return; if (!S || !S.token) return; started = true;
     setTimeout(function () { tgCheck(); }, 1500);
-    setInterval(function () { tgCheck(); }, 120000);
+    setInterval(function () { if (document.visibilityState === 'visible') tgCheck(); }, 30000);
+    setInterval(function () { if (document.visibilityState !== 'visible') tgCheck(); }, 60000);
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') tgCheck(); });
   }
   setInterval(start, 2000);
