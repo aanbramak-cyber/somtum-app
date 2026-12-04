@@ -22,7 +22,8 @@ async function tgApi(action, payload) {
   throw last;
 }
 function tgEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]; }); }
-function tgSaya(t) { var p = String((S.staff && (S.staff.panggilan || S.staff.nama)) || '').toLowerCase(); return p && String(t.untuk || '').toLowerCase().indexOf(p.split(' ')[0]) >= 0; }
+function tgSaya(t) { var u = String(t.untuk || '').toLowerCase(); if (/^semua/.test(u)) return true; var p = String((S.staff && (S.staff.panggilan || S.staff.nama)) || '').toLowerCase(); return p && u.indexOf(p.split(' ')[0]) >= 0; }
+function tgOwner() { try { return typeof roleAtLeast === 'function' ? roleAtLeast('owner') : (S.staff && S.staff.role === 'owner'); } catch (e) { return false; } }
 
 async function renderTugasAI() {
   page('Tugas dari Staf AI', '<div class="card"><div class="muted">Memuat tugas…</div></div>');
@@ -74,13 +75,11 @@ document.addEventListener('input', function (e) { if (e.target && e.target.id ==
       var el = document.createElement('div');
       el.id = 'tgHome'; el.className = 'card'; el.style.cursor = 'pointer'; el.style.borderLeft = '4px solid #d7261e';
       el.setAttribute('onclick', 'show(renderTugasAI)');
-      el.innerHTML = '<div class="row"><div class="grow"><b>📋 Tugas dari Staf AI</b><div class="muted" id="tgHomeInfo">Memuat…</div></div><span class="badge" id="tgHomeN">…</span></div>';
+      el.innerHTML = '<div class="row"><div class="grow"><b>📋 Tugas dari Staf AI</b><div class="muted" id="tgHomeInfo">Memuat…</div></div><span class="badge" id="tgHomeN">…</span></div><button id="tgNotifBtn" class="btn sm mt" style="display:none;width:100%" onclick="tgAktifkanNotif(event)">🔔 Aktifkan notifikasi tugas di HP ini</button>';
       absen.parentNode.insertBefore(el, absen.nextSibling);
       try {
-        TG_STATE.list = await tgApi('tugas_list');
-        var buka = TG_STATE.list.filter(function (t) { return t.status !== 'SELESAI'; }), saya = buka.filter(tgSaya);
-        document.getElementById('tgHomeN').textContent = saya.length + ' untuk kamu';
-        document.getElementById('tgHomeInfo').textContent = buka.length ? buka.length + ' tugas terbuka hari ini. Tap untuk lihat & konfirmasi.' : 'Semua tugas sudah beres.';
+        if (!TG_STATE.list.length) TG_STATE.list = await tgApi('tugas_list');
+        tgUpdateHome();
       } catch (e) { document.getElementById('tgHomeInfo').textContent = 'Tap untuk lihat tugas.'; document.getElementById('tgHomeN').textContent = '!'; }
     } catch (e) {}
   }
@@ -95,4 +94,67 @@ document.addEventListener('input', function (e) { if (e.target && e.target.id ==
     } catch (e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(patch, 300); }); else setTimeout(patch, 300);
+})();
+
+
+/* ===== NOTIFIKASI DI APP: popup + bunyi + notifikasi HP saat ada tugas baru ===== */
+var TG_SEEN_KEY = 'tgSeen';
+function tgSeen() { try { return JSON.parse(localStorage.getItem(TG_SEEN_KEY) || '{}'); } catch (e) { return {}; } }
+function tgSaveSeen(o) { try { var k = Object.keys(o); if (k.length > 300) k.slice(0, k.length - 300).forEach(function (x) { delete o[x]; }); localStorage.setItem(TG_SEEN_KEY, JSON.stringify(o)); } catch (e) {} }
+function tgAlertList(L) {
+  var mine = L.filter(function (t) { return t.status === 'BARU' && tgSaya(t); });
+  if (tgOwner()) mine = mine.concat(L.filter(function (t) { return t.status === 'KENDALA'; }));
+  return mine;
+}
+function tgBeep() { try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; var c = new C(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.value = 0.12; o.connect(g); g.connect(c.destination); o.start(); setTimeout(function () { o.frequency.value = 1175; }, 160); setTimeout(function () { o.stop(); c.close(); }, 380); } catch (e) {} }
+async function tgSystemNotif(title, body) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    var reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    var opt = { body: body, tag: 'somtum-tugas', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [200, 100, 200] };
+    if (reg && reg.showNotification) reg.showNotification(title, opt); else new Notification(title, opt);
+  } catch (e) {}
+}
+async function tgCheck(silentFirst) {
+  if (!S || !S.token || !S.staff) return;
+  try {
+    var L = await tgApi('tugas_list'); TG_STATE.list = L;
+    var seen = tgSeen(), alerts = tgAlertList(L), baru = alerts.filter(function (t) { return !seen[t.id + ':' + t.status]; });
+    try { if (navigator.setAppBadge) { alerts.length ? navigator.setAppBadge(alerts.length) : navigator.clearAppBadge(); } } catch (e) {}
+    tgUpdateHome();
+    if (!baru.length) return;
+    baru.forEach(function (t) { seen[t.id + ':' + t.status] = 1; }); tgSaveSeen(seen);
+    var judul = baru.length === 1 ? '📢 Tugas baru dari ' + baru[0].dari : '📢 ' + baru.length + ' tugas baru dari staf AI';
+    var isi = baru.slice(0, 4).map(function (t) { return (t.status === 'KENDALA' ? '⚠️ KENDALA: ' : '• ') + t.tugas; }).join('\n');
+    tgBeep();
+    if (document.visibilityState !== 'visible') { tgSystemNotif(judul, isi); return; }
+    tgSystemNotif(judul, isi);
+    var html = '<div style="text-align:left">' + baru.slice(0, 6).map(function (t) { var c = TG_WARNA[t.dari] || '#3b2416'; return '<div style="border-left:4px solid ' + c + ';padding:6px 10px;margin:6px 0;background:#faf6f1;border-radius:8px"><div style="font-size:12px;color:' + c + '"><b>' + tgEsc(t.dari) + '</b> → ' + tgEsc(t.untuk) + (t.status === 'KENDALA' ? ' · <b style="color:#d7261e">KENDALA</b>' : '') + '</div><div style="font-weight:600">' + tgEsc(t.tugas) + '</div>' + (t.status === 'KENDALA' && t.catatan ? '<div class="muted" style="font-size:12px">' + tgEsc(t.catatan) + '</div>' : '') + '</div>'; }).join('') + (baru.length > 6 ? '<div class="muted">+' + (baru.length - 6) + ' lainnya</div>' : '') + '</div>';
+    var go = await ask(judul, html, [{ label: 'Nanti', value: null }, { label: 'Lihat tugas', value: true, cls: 'primary' }]);
+    if (go) show(renderTugasAI);
+  } catch (e) {}
+}
+function tgUpdateHome() {
+  try {
+    var n = document.getElementById('tgHomeN'), info = document.getElementById('tgHomeInfo'); if (!n || !info) return;
+    var L = TG_STATE.list || [], buka = L.filter(function (t) { return t.status !== 'SELESAI'; }), saya = buka.filter(tgSaya);
+    n.textContent = saya.length + ' untuk kamu'; n.style.background = saya.length ? '#d7261e' : ''; n.style.color = saya.length ? '#fff' : '';
+    info.textContent = buka.length ? buka.length + ' tugas terbuka. Tap untuk lihat & konfirmasi.' : 'Semua tugas sudah beres.';
+    var bt = document.getElementById('tgNotifBtn');
+    if (bt) bt.style.display = ('Notification' in window && Notification.permission === 'default') ? '' : 'none';
+  } catch (e) {}
+}
+async function tgAktifkanNotif(ev) {
+  if (ev) ev.stopPropagation();
+  try { var p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifikasi aktif 🔔' : 'Notifikasi ditolak. Bisa diaktifkan di pengaturan browser.'); tgUpdateHome(); if (p === 'granted') tgSystemNotif('Somtum App', 'Notifikasi tugas sudah aktif.'); } catch (e) {}
+}
+(function () {
+  var started = false;
+  function start() {
+    if (started) return; if (!S || !S.token) return; started = true;
+    setTimeout(function () { tgCheck(); }, 1500);
+    setInterval(function () { tgCheck(); }, 120000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') tgCheck(); });
+  }
+  setInterval(start, 2000);
 })();
