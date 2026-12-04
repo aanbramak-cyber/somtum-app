@@ -369,6 +369,31 @@ function drawInventory() {
   }
   page('Cek Stock', body);
 }
+/* v1.11 Pemakaian harian otomatis dari opname */
+function pkTgl(t) { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] : h(t); }
+function pkHtml(d, bag) {
+  d = d || {}; let its = (d.items || []); if (bag) its = its.filter(it => it.bagian === bag);
+  if (!d.tanggal) return '<div class="muted">' + h(d.pesan || 'Belum ada opname.') + '</div>';
+  if (!its.length) return `<div class="muted">Belum bisa dihitung untuk ${pkTgl(d.tanggal)}: butuh opname hari itu <b>dan</b> opname sebelumnya untuk barang yang sama.</div>`;
+  const ok = its.filter(it => !it.aneh), aneh = its.filter(it => it.aneh);
+  const row = it => `<div class="irow"><div class="itxt"><div class="itxt-t">${h(it.barang)} <span class="muted" style="font-weight:400">${it.bagian === 'FOH' ? 'FOH' : 'Kitchen'}</span></div><div class="itxt-s">Opname ${pkTgl(it.dari)}: ${it.awal} + masuk ${it.masuk} − sisa ${it.sisa}</div></div><div style="font-weight:700;white-space:nowrap">${it.pakai} ${h(it.satuan)}</div></div>`;
+  return `<div class="muted mb">Pemakaian sampai opname <b>${pkTgl(d.tanggal)}</b> — dihitung otomatis: <b>sisa opname sebelumnya + barang masuk − sisa opname terakhir</b>.</div>`
+    + (ok.length ? `<div class="ilist">${ok.map(row).join('')}</div>` : '')
+    + (aneh.length ? `<h3 style="margin:14px 0 8px;font-size:14px;color:#B23A2E">⚠️ Hasil minus — cek lagi opname / barang masuk (${aneh.length})</h3><div class="ilist">${aneh.map(row).join('')}</div>` : '')
+    + `<div class="muted mt" style="font-size:12px">Stok sudah otomatis berkurang lewat opname. Tidak perlu isi Barang Keluar untuk yang <b>terpakai</b> — Barang Keluar cukup untuk yang rusak / basi / dibuang.</div>`;
+}
+const PK = { bag: '', tgl: '', data: null };
+async function renderPemakaian() {
+  page('Pemakaian Harian', '<div class="muted center mt">Menghitung…</div>');
+  try { PK.data = await apiStock('pemakaian', PK.tgl ? { tanggal: PK.tgl } : {}); drawPemakaian(); }
+  catch (e) { page('Pemakaian Harian', `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn mt" onclick="renderPemakaian()">Coba lagi</button></div>`); }
+}
+function drawPemakaian() {
+  const chip = (v, l) => `<button class="chipb ${PK.bag === v ? 'on' : ''}" onclick="PK.bag='${v}';drawPemakaian()">${l}</button>`;
+  page('Pemakaian Harian', `<div class="chips mb">${chip('', 'Semua')}${chip('KITCHEN', 'Kitchen')}${chip('FOH', 'FOH')}</div>
+<div class="row mb" style="gap:8px;align-items:center"><span class="muted">Tanggal opname</span><input type="date" value="${h(PK.tgl || (PK.data && PK.data.tanggal) || '')}" onchange="PK.tgl=this.value;renderPemakaian()" style="flex:1;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit"></div>
+<div class="card">${pkHtml(PK.data, PK.bag)}</div>`);
+}
 async function renderLaporanStok() {
   page('Laporan Stok', '<div class="muted center mt">Menghitung…</div>');
   try {
@@ -380,6 +405,7 @@ async function renderLaporanStok() {
       body += invSec('🔴 Stok Habis', d.habis);
       body += invSec('🟡 Stok Menipis', d.menipis);
       if (!(d.habis || []).length && !(d.menipis || []).length) body += '<div class="card"><div class="muted">Semua stok aman 👍</div></div>';
+      body = `<button class="btn mb" style="width:100%" onclick="PK.tgl='';show(renderPemakaian)">📉 Lihat pemakaian harian (otomatis dari opname)</button>` + body;
       if (roleAtLeast('kepala') && (d.perluDipesan || []).length) body += `<button class="btn primary mt" onclick="show(renderOrder)">Teruskan ke Order bahan / barang</button>`;
     }
     page('Laporan Stok', body);
@@ -902,7 +928,7 @@ function renderTanyaAI() {
 <div style="display:flex;gap:8px;margin-top:8px"><button id="aiMicBtn" class="btn" style="margin:0;flex:1" onclick="aiMic()">🎤 Ngomong</button><label class="btn" style="margin:0;flex:1;text-align:center;cursor:pointer">📷 Foto nota<input type="file" accept="image/*" capture="environment" style="display:none" onchange="aiFoto(this)"></label></div>
 <button class="btn primary mt" onclick="aiKirim()" ${AI.busy ? 'disabled' : ''}>${AI.busy ? 'Sedang diproses…' : 'Kirim'}</button>
 <div class="muted" style="font-size:12px;margin-top:6px">Maks 40 pertanyaan &amp; 60 input per hari. Cek lagi jawaban penting sebelum dipakai.</div></div>`;
-  body += AI.log.map((x, i) => `<div class="card"><div style="font-weight:700;margin-bottom:6px">${h(x.q)}</div><div style="line-height:1.55">${x.draft ? aiDraftHtml(x, i) : x.a === null ? '<span class="muted">⏳ AI sedang membaca & mencocokkan barang… (±10 detik)</span>' : aiFmt(x.a)}</div></div>`).join('');
+  body += AI.log.map((x, i) => `<div class="card"><div style="font-weight:700;margin-bottom:6px">${h(x.q)}</div><div style="line-height:1.55">${x.draft ? aiDraftHtml(x, i) : x.pk ? pkHtml(x.pk) : x.a === null ? '<span class="muted">⏳ AI sedang membaca & mencocokkan barang… (±10 detik)</span>' : aiFmt(x.a)}</div></div>`).join('');
   page('Tanya AI', body);
 }
 function aiTanya(i) { const el = $('aiQ'); if (el) { el.value = AI_SARAN[i]; aiKirim(); } }
@@ -941,7 +967,10 @@ async function aiKirim() {
   AI.busy = true; const item = { q: q, a: null }; AI.log.unshift(item); if (el) el.value = ''; renderTanyaAI();
   try {
     let done = false;
-    if (aiTerlihatInput(q)) {
+    if (/(pemakaian|terpakai|kepakai|dipakai|pakai berapa|habis berapa|penggunaan|usage)/i.test(q) && (q.match(/\d+/g) || []).length < 3) {
+      item.pk = await apiStock('pemakaian', {}); item.a = ''; done = true;
+    }
+    if (!done && aiTerlihatInput(q)) {
       const d = await apiStock('ai_catat', { q: q });
       if (d && d.jenis && d.jenis !== 'bukan_input' && (d.items || []).length) { if (d.jenis === 'masuk' && aiOrderTeks(q)) d.jenis = 'order'; if (d.jenis === 'order') aiIsiSupplier(d); item.draft = d; done = true; }
     }
