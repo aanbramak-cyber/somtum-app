@@ -5,7 +5,7 @@ var TG_WARNA = { Gede: '#3b2416', Sari: '#d7261e', Nyoman: '#6aa33a', Ketut: '#8
 
 async function tgApi(action, payload) {
   if (!/^https?:/.test(TUGAS_API)) throw new Error('Alamat Tugas AI belum disetel.');
-  var body = Object.assign({ action: action, staffId: (S.staff && S.staff.id) || '', token: S.token || '' }, payload || {});
+  var body = Object.assign({ action: action, staffId: (S.staff && S.staff.id) || '', token: S.token || '', nama: (S.staff && (S.staff.panggilan || S.staff.nama)) || '' }, payload || {});
   var last;
   for (var i = 0; i < 3; i++) {
     try {
@@ -211,3 +211,6 @@ function tgPengingat(L) {
     if (document.visibilityState === 'visible') ask(judul, '<div style="text-align:left;white-space:pre-line">' + tgEsc(isi) + '</div>', [{ label: 'Nanti', value: null }, { label: 'Lihat tugas', value: true, cls: 'primary' }]).then(function (go) { if (go) show(renderTugasAI); });
   } catch (e) {}
 }
+
+/* Buka langsung halaman tugas kalau app dibuka dari notifikasi (?go=tugas) */
+(function () { try { if (/[?&]go=tugas/.test(location.search)) { var n = 0, t = setInterval(function () { n++; if (typeof show === 'function' && S && S.token) { clearInterval(t); show(renderTugasAI); } else if (n > 40) clearInterval(t); }, 500); } } catch (e) {} })();
