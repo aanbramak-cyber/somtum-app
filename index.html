@@ -45,6 +45,7 @@ body.has-nav .embed-frame{height:calc(100dvh - 62px - 82px)}
 .hero-txt{flex:1;min-width:0}
 .hero-title{color:#fff;font-weight:700;font-size:17px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-sub{color:rgba(255,255,255,.82);font-size:12.5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-ic{position:relative}.nbadge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#F2C94C;color:#3a2a00;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
 .hero-ic{width:38px;height:38px;border-radius:11px;background:rgba(255,255,255,.18);border:0;display:flex;align-items:center;justify-content:center;flex:none;color:#fff;cursor:pointer}
 .pills{display:flex;gap:8px;margin-top:16px;overflow-x:auto}
 .pills::-webkit-scrollbar{display:none}
@@ -803,7 +804,7 @@ function page(title, body, home, mainClass) {
 const app = $('app');
 const staffHome = home && S.staff;
 const headHtml = staffHome
-? `<div class="hero"><div class="hero-row"><div class="hero-logo"><img src="icons/icon-192.png" alt=""></div><div class="hero-txt"><div class="hero-title">Somtum Bali</div><div class="hero-sub">Halo, ${h(S.staff.panggilan)} · ${h(S.staff.posisi || ROLE_LABEL[role()] || 'Staff')}</div></div><button class="hero-ic" onclick="logout(true)" aria-label="Keluar">${ICO.logout}</button></div><div class="pills"><button class="pill" onclick="absen('masuk')">${ICO.check} Absen</button><button class="pill" onclick="show(renderJadwal)">${ICO.cal} Jadwal</button><button class="pill" onclick="show(renderIzin)">${ICO.hand} Izin</button></div></div>`
+? `<div class="hero"><div class="hero-row"><div class="hero-logo"><img src="icons/icon-192.png" alt=""></div><div class="hero-txt"><div class="hero-title">Somtum Bali</div><div class="hero-sub">Halo, ${h(S.staff.panggilan)} · ${h(S.staff.posisi || ROLE_LABEL[role()] || 'Staff')}</div></div><button class="hero-ic" onclick="show(renderNotif)" aria-label="Notifikasi" style="margin-right:8px">&#128276;<span id="nBadge" class="nbadge" style="display:none"></span></button><button class="hero-ic" onclick="logout(true)" aria-label="Keluar">${ICO.logout}</button></div><div class="pills"><button class="pill" onclick="absen('masuk')">${ICO.check} Absen</button><button class="pill" onclick="show(renderJadwal)">${ICO.cal} Jadwal</button><button class="pill" onclick="show(renderIzin)">${ICO.hand} Izin</button></div></div>`
 : `<header class="top">${home ? '<img src="icons/icon-192.png" class="logo" alt="">' : '<button class="iconbtn" onclick="back()">‹</button>'}<div class="ttl">${h(title)}</div>${S.staff ? `<div class="chip">${h(S.staff.panggilan)}</div>` : ''}</header>`;
 const cls = [staffHome ? 'homemain' : '', mainClass || ''].filter(Boolean).join(' ');
 app.innerHTML = `${headHtml}<main${cls ? ` class="${cls}"` : ''}>${body}</main>`;
@@ -1129,6 +1130,23 @@ async function kkSimpan() {
   try { await apiStock('kpi_poin_add', { target: id, nama: r ? r.nama : '', poin: p, alasan: a }); toast('Poin tersimpan ✅'); KK.buka = id; renderKPIKaryawan(KK.bulan); }
   catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = 'Simpan poin'; }
 }
+/* v1.12 Kotak notifikasi */
+function notifSeen() { try { return Number(localStorage.getItem('somtum_notif_seen') || 0); } catch (e) { return 0; } }
+async function notifBadge() {
+  try { const l = await apiStock('notif_list', {}); NT.list = l || []; const n = NT.list.filter(x => x.t > notifSeen()).length; const b = $('nBadge'); if (b) { b.textContent = n > 9 ? '9+' : n; b.style.display = n ? 'flex' : 'none'; } } catch (e) {}
+}
+const NT = { list: null };
+function notifWaktu(t) { if (!t) return ''; const d = new Date(t); return d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); }
+function drawNotif() {
+  const seen = notifSeen(), l = NT.list || [];
+  page('Notifikasi', l.length ? l.map(x => `<div class="card" style="${x.t > seen ? 'border-left:4px solid var(--red)' : ''}"><div class="muted" style="font-size:12px">${h(notifWaktu(x.t))}${x.t > seen ? ' · <b style="color:var(--red)">BARU</b>' : ''}</div><div style="font-weight:700;margin:4px 0">${h(x.judul)}</div><div style="line-height:1.55;white-space:pre-wrap">${h(x.isi)}</div></div>`).join('') : '<div class="card"><div class="muted">Belum ada notifikasi.</div></div>');
+  try { if (l.length) localStorage.setItem('somtum_notif_seen', String(Math.max(...l.map(x => x.t)))); } catch (e) {}
+}
+async function renderNotif() {
+  if (NT.list) drawNotif(); else page('Notifikasi', '<div class="muted center mt">Memuat…</div>');
+  try { NT.list = (await apiStock('notif_list', {})) || []; if (nav[nav.length - 1] === renderNotif) drawNotif(); }
+  catch (e) { if (!NT.list) page('Notifikasi', `<div class="card"><div class="muted">${h(e.message)}</div><button class="btn mt" onclick="renderNotif()">Coba lagi</button></div>`); }
+}
 async function renderHome() {
 nav = [renderHome];
 const cfg = S.cfg;
@@ -1165,6 +1183,7 @@ ${mgr ? `<h3 class="sec-h">Menu ${role() === 'owner' ? (S.staff.id === 'S01' ? '
 <div class="sep"></div><button class="btn ghost" onclick="logout(true)">Keluar (${h(S.staff.panggilan)})</button>
 <div class="muted center">v${h(window.SOMTUM_VERSION || '')}</div>`, true);
 refreshAbsen();
+notifBadge();
 setTimeout(() => { getMaster().catch(() => {}); pushSinkron(); }, 800);
 }
 async function refreshAbsen() {

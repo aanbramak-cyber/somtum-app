@@ -1,4 +1,4 @@
-const CACHE = 'somtum-app-v6';
+const CACHE = 'somtum-app-v7';
 const SHELL = ['./', './index.html', './config.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png'];
 const PUSH_MSG_URL = 'https://script.google.com/macros/s/AKfycbwlqav7YAXTuWmgFTzfOsHaXF5oaeDwlwgDq2eLNAa6z0C367YsdxgyOw_W8vdOHQ1m/exec?pushmsg=1';
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -16,7 +16,7 @@ self.addEventListener('push', e => {
       if (e.data) m = e.data.json();
       else { const r = await Promise.race([fetch(PUSH_MSG_URL), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 6000))]); const j = await r.json(); if (j && j.title) m = j; }
     } catch (x) {}
-    return self.registration.showNotification(m.title, { body: m.body, icon: 'icons/icon-192.png', badge: 'icons/favicon.png', tag: 'somtum-closing', renotify: true, requireInteraction: true, vibrate: [200, 100, 200], data: { url: './index.html?go=closing' } });
+    return self.registration.showNotification(m.title, { body: m.body, icon: 'icons/icon-192.png', badge: 'icons/favicon.png', tag: 'somtum-' + Date.now(), requireInteraction: true, vibrate: [200, 100, 200], data: { url: './index.html?go=closing' } });
   })());
 });
 self.addEventListener('notificationclick', e => {
